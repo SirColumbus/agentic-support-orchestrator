@@ -1,8 +1,8 @@
 # Phase 1 completion report
 
-Status: **LOCAL PASS — all required local implementation, database, Docker image, and container-runtime gates pass; initial push/CI evidence follows this snapshot**
+Status: **PASS — all required local and clean GitHub Actions implementation, database, and Docker gates pass**
 
-Evidence timestamp: 2026-07-15T09:38:28+01:00
+Evidence timestamp: 2026-07-15T10:06:43+01:00
 
 Scope: reproducible engineering foundation only
 
@@ -25,7 +25,7 @@ Scope: reproducible engineering foundation only
 - Added bounded npm registry retries without weakening lockfile enforcement or audit gates.
 - Added a least-privilege GitHub Actions workflow covering install, audit, quality gates, database verification, and both image builds.
 - Added the Phase 1 runbook to the root README.
-- Created the authorized private GitHub repository `SirColumbus/agentic-support-orchestrator` and configured it as `origin`. No commit or push had occurred at this evidence timestamp.
+- Created the authorized private GitHub repository `SirColumbus/agentic-support-orchestrator`, configured it as `origin`, created the single confirmed initial commit `d135f0189983fffb3b5068ffa0e4f2de13ee86e9`, and pushed `main` without force or history rewriting.
 
 ## Structure rationale
 
@@ -52,10 +52,13 @@ The web and worker are separate deployable processes because they have different
 | Web image runtime                                  | PASS; Docker health reported healthy, `/api/health/live` and `/api/health/ready` returned safe 200 responses, the identification page rendered, and SIGTERM stopped the container within the timeout.                              |
 | Worker image runtime                               | PASS; Docker health reported healthy, liveness/readiness returned safe 200 responses, unsupported POST returned controlled 405 with `Allow: GET`, and SIGTERM logged shutdown start/completion before exit.                        |
 | `npm run db:stop`                                  | PASS; local Supabase stopped cleanly after verification.                                                                                                                                                                           |
+| GitHub Actions run `29401886822`                   | PASS; see clean-run evidence below.                                                                                                                                                                                                |
 | Unsafe-type and disabled-test scans                | PASS; no explicit `any`, unsafe double assertion, TypeScript suppression, `.skip`, or `.only` in application/package source.                                                                                                       |
 | Scope scan                                         | PASS; only an explicit migration comment stating pg-boss is deferred matched future-scope terms.                                                                                                                                   |
 | Credential scan                                    | PASS; matches are deliberately fake redaction/public-separation fixtures only. No credential-like project value was found.                                                                                                         |
 | Intended/ignored file inventory                    | PASS; `.env*` except `.env.example`, `.DS_Store`, `node_modules`, `.next`, `dist`, coverage, TypeScript build state, and local Supabase state remain ignored.                                                                      |
+
+GitHub Actions completed in 4m18s against clean commit `d135f0189983fffb3b5068ffa0e4f2de13ee86e9`. Exact toolchain setup, lockfile install, audit, format, lint, typecheck, tests, application builds, clean Supabase migration verification, cleanup, and both Docker image builds passed. Run evidence: <https://github.com/SirColumbus/agentic-support-orchestrator/actions/runs/29401886822>.
 
 The adversarial probes found and corrected three issues before handoff: Next.js instrumentation alone did not terminate on invalid configuration; the container used its bundled npm instead of the declared version; and the Docker context included nested `.next` output. A container registry `ECONNRESET` also occurred; bounded retries were added, and subsequent clean image builds passed. No gate was weakened.
 
@@ -83,10 +86,9 @@ Four production boundaries were reviewed directly: configuration failure paths, 
 
 No unresolved Critical or High code issue was found.
 
-## Limitations and remaining external evidence
+## Limitations
 
-- GitHub Actions cannot execute until the authorized initial commit is pushed. The workflow and all of its local-equivalent gates pass at this evidence point; the pushed run must still be observed and reported separately.
-- A clean remote checkout likewise requires the initial commit. GitHub Actions will provide that clean-checkout execution after the push.
+- GitHub Actions completed successfully against a clean checkout of the pushed initial commit. Run evidence: <https://github.com/SirColumbus/agentic-support-orchestrator/actions/runs/29401886822>.
 - Local non-container checks use Node 24.13.1; both successful clean container builds use the exact pinned Node 24.18.0 and npm 11.8.0 toolchain.
 - The Docker reset intentionally removed pre-existing local Docker images, containers, volumes, and build cache. The verified Supabase stack was stopped cleanly; its newly created local database volume remains local-only.
 - No authentication, support workflow, refund policy, AI, provider, portal, dashboard, queue, business schema, or Railway deployment behavior is implemented, by design.
@@ -95,6 +97,6 @@ No unresolved Critical or High code issue was found.
 
 Recurring cost change: **$0 observed**. One private GitHub source repository was created under the existing authenticated account. No hosted runtime, database, paid provider, deployment, or external integration was created.
 
-## Disposition at evidence timestamp
+## Final disposition
 
-**LOCAL PASS / READY FOR INITIAL COMMIT.** The implementation, security boundaries, deterministic tests, clean database migration, exact-toolchain image builds, and live container checks pass with no unresolved Critical or High code issue. The repository is ready for the single confirmed initial commit and push. GitHub Actions must be observed after that push and reported as the final external handoff result.
+**PASS.** The implementation, security boundaries, deterministic tests, clean database migration, exact-toolchain image builds, live container checks, initial commit/push, and clean GitHub Actions reproduction pass with no unresolved Critical or High code issue. Phase 1 is formally closed within its approved engineering-foundation scope.
