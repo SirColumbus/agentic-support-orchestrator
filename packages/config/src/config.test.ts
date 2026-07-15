@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import { parseAdminConfig } from './admin.js';
 import { parsePublicConfig } from './public.js';
 import { parseWebConfig } from './web.js';
 import { parseWorkerConfig } from './worker.js';
 
 const sharedEnvironment = {
   APP_ENV: 'test',
+  APP_ORIGIN: 'http://127.0.0.1:3000',
   APP_REVISION: 'test-revision',
   APP_VERSION: '0.1.0',
   LOG_LEVEL: 'info',
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'test-anon-key-with-safe-length',
+  NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
 } as const;
 
 describe('environment configuration', () => {
@@ -27,9 +31,14 @@ describe('environment configuration', () => {
     });
 
     expect(web).toEqual({
-      public: { appEnvironment: 'test' },
+      public: {
+        appEnvironment: 'test',
+        supabaseAnonKey: 'test-anon-key-with-safe-length',
+        supabaseUrl: 'http://127.0.0.1:54321',
+      },
       server: {
         appEnvironment: 'test',
+        appOrigin: 'http://127.0.0.1:3000',
         host: '127.0.0.1',
         logLevel: 'info',
         port: 3100,
@@ -39,6 +48,18 @@ describe('environment configuration', () => {
     });
     expect(worker.healthPort).toBe(8181);
     expect(worker.shutdownTimeoutMs).toBe(5000);
+  });
+
+  it('parses the service-role key only through the dedicated admin contract', () => {
+    expect(
+      parseAdminConfig({
+        NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
+        SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key-with-safe-length',
+      }),
+    ).toEqual({
+      serviceRoleKey: 'test-service-role-key-with-safe-length',
+      supabaseUrl: 'http://127.0.0.1:54321',
+    });
   });
 
   it('fails when required environment variables are missing', () => {
@@ -72,11 +93,17 @@ describe('environment configuration', () => {
     const publicConfig = parsePublicConfig({
       DATABASE_URL: 'postgresql://should-not-be-readable',
       NEXT_PUBLIC_APP_ENV: 'test',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'test-anon-key-with-safe-length',
+      NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
       SERVER_TOKEN: 'should-not-be-readable',
     });
 
-    expect(publicConfig).toEqual({ appEnvironment: 'test' });
-    expect(Object.keys(publicConfig)).toEqual(['appEnvironment']);
+    expect(publicConfig).toEqual({
+      appEnvironment: 'test',
+      supabaseAnonKey: 'test-anon-key-with-safe-length',
+      supabaseUrl: 'http://127.0.0.1:54321',
+    });
+    expect(Object.keys(publicConfig)).toEqual(['appEnvironment', 'supabaseAnonKey', 'supabaseUrl']);
     expect(JSON.stringify(publicConfig)).not.toContain('should-not-be-readable');
   });
 });

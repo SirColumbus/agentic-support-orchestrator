@@ -15,16 +15,20 @@ export type AppEnvironment = z.infer<typeof appEnvironmentSchema>;
 export type LogLevel = z.infer<typeof logLevelSchema>;
 
 export interface ProcessEnvironment {
-  readonly APP_ENV?: string;
-  readonly APP_REVISION?: string;
-  readonly APP_VERSION?: string;
-  readonly HOSTNAME?: string;
-  readonly LOG_LEVEL?: string;
-  readonly NEXT_PUBLIC_APP_ENV?: string;
-  readonly PORT?: string;
-  readonly WORKER_HEALTH_HOST?: string;
-  readonly WORKER_HEALTH_PORT?: string;
-  readonly WORKER_SHUTDOWN_TIMEOUT_MS?: string;
+  readonly APP_ENV?: string | undefined;
+  readonly APP_ORIGIN?: string | undefined;
+  readonly APP_REVISION?: string | undefined;
+  readonly APP_VERSION?: string | undefined;
+  readonly HOSTNAME?: string | undefined;
+  readonly LOG_LEVEL?: string | undefined;
+  readonly NEXT_PUBLIC_APP_ENV?: string | undefined;
+  readonly NEXT_PUBLIC_SUPABASE_ANON_KEY?: string | undefined;
+  readonly NEXT_PUBLIC_SUPABASE_URL?: string | undefined;
+  readonly PORT?: string | undefined;
+  readonly SUPABASE_SERVICE_ROLE_KEY?: string | undefined;
+  readonly WORKER_HEALTH_HOST?: string | undefined;
+  readonly WORKER_HEALTH_PORT?: string | undefined;
+  readonly WORKER_SHUTDOWN_TIMEOUT_MS?: string | undefined;
   readonly [key: string]: string | undefined;
 }
 

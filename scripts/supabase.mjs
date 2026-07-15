@@ -14,17 +14,25 @@ if (args === undefined) {
   process.exit(2);
 }
 
+const captureOutput = requestedCommand === 'start';
 const result = spawnSync('supabase', args, {
+  encoding: captureOutput ? 'utf8' : undefined,
   env: {
     ...process.env,
     DO_NOT_TRACK: '1',
     SUPABASE_TELEMETRY_DISABLED: '1',
   },
-  stdio: 'inherit',
+  stdio: captureOutput ? 'pipe' : 'inherit',
 });
 
 if (result.error !== undefined) {
   process.stderr.write('Supabase CLI could not start.\n');
+} else if (captureOutput && result.status === 0) {
+  process.stdout.write(
+    'Supabase local development setup started. Local credentials were not logged.\n',
+  );
+} else if (captureOutput && result.status !== 0) {
+  process.stderr.write('Supabase local development setup could not start.\n');
 }
 
 process.exit(result.status ?? 1);

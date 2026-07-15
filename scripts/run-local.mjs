@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +31,48 @@ const target = targets[requestedTarget];
 if (target === undefined) {
   process.stderr.write('Expected one local runtime target: web or worker.\n');
   process.exit(2);
+}
+
+const localDefaults = {
+  APP_ENV: 'local',
+  APP_ORIGIN: 'http://127.0.0.1:3000',
+  APP_REVISION: 'local',
+  APP_VERSION: '0.1.0',
+  LOG_LEVEL: 'info',
+  NEXT_PUBLIC_APP_ENV: 'local',
+  PORT: '3000',
+};
+
+for (const [name, value] of Object.entries(localDefaults)) {
+  process.env[name] ??= value;
+}
+
+if (
+  requestedTarget === 'web' &&
+  (process.env['NEXT_PUBLIC_SUPABASE_URL'] === undefined ||
+    process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] === undefined ||
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] === undefined)
+) {
+  const status = spawnSync('supabase', ['status', '-o', 'env'], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    env: process.env,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  if (status.status !== 0 || typeof status.stdout !== 'string') {
+    process.stderr.write('Local Supabase credentials are unavailable. Start Supabase first.\n');
+    process.exit(1);
+  }
+  const values = new Map(
+    status.stdout
+      .split(/\r?\n/u)
+      .map((line) => line.match(/^([A-Z_]+)="?([^"\r\n]*)"?$/u))
+      .filter((match) => match !== null)
+      .map((match) => [match[1], match[2]]),
+  );
+  process.env['NEXT_PUBLIC_SUPABASE_URL'] ??= values.get('API_URL');
+  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] ??= values.get('ANON_KEY');
+  process.env['SUPABASE_SERVICE_ROLE_KEY'] ??= values.get('SERVICE_ROLE_KEY');
 }
 
 const child = spawn(process.execPath, target.args, {

@@ -22,6 +22,14 @@ Read `docs/phase-0/README.md` and all registered artifacts before changing archi
 - Add deterministic tests for changed behaviour.
 - Do not claim completion without running and reporting the required checks.
 
+## Git workflow
+
+- `main` is the latest stable, reviewed version. Do not develop features or fixes directly on `main`.
+- Create a focused branch from `main` for meaningful work.
+- Deliver changes through a pull request.
+- Do not merge until required CI checks and review pass.
+- Do not commit, push, open a pull request, or merge without the user's explicit authorization for that action.
+
 ## Required checks
 
 Run the applicable format, lint, typecheck, test, build, migration, and Docker checks before handoff. Report failures honestly and keep phase-completion evidence current.

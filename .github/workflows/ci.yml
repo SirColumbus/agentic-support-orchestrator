@@ -13,18 +13,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  phase-1:
-    name: Phase 1 foundation
+  phase-2:
+    name: Phase 2 support portal
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       APP_ENV: test
+      APP_ORIGIN: http://127.0.0.1:3000
       APP_REVISION: ${{ github.sha }}
       APP_VERSION: 0.1.0
       HOSTNAME: 0.0.0.0
       LOG_LEVEL: silent
       NEXT_PUBLIC_APP_ENV: test
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-placeholder-at-least-twenty-characters
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
       PORT: 3000
+      SUPABASE_SERVICE_ROLE_KEY: ci-service-placeholder-at-least-twenty-characters
       WORKER_HEALTH_HOST: 0.0.0.0
       WORKER_HEALTH_PORT: 8081
       WORKER_SHUTDOWN_TIMEOUT_MS: 10000
@@ -67,18 +71,94 @@ jobs:
       - name: Build applications
         run: npm run build
 
+      - name: Run aggregate verification
+        run: npm run verify
+
       - name: Start local Supabase
         run: npm run db:start
 
       - name: Verify clean database migrations
         run: npm run db:verify
 
-      - name: Stop local Supabase
-        if: always()
-        run: npm run db:stop
+      - name: Export local Supabase runtime configuration
+        run: |
+          node -e '
+            const { appendFileSync } = require("node:fs");
+            const { spawnSync } = require("node:child_process");
+            const result = spawnSync("npx", ["supabase", "status", "-o", "env"], { encoding: "utf8" });
+            if (result.status !== 0) process.exit(result.status ?? 1);
+            const values = new Map(result.stdout.split(/\r?\n/).map((line) => line.match(/^([A-Z_]+)="?([^"\r\n]*)"?$/)).filter(Boolean).map((match) => [match[1], match[2]]));
+            const apiUrl = values.get("API_URL");
+            const anonKey = values.get("ANON_KEY");
+            const serviceRoleKey = values.get("SERVICE_ROLE_KEY");
+            if (!apiUrl || !anonKey || !serviceRoleKey || !process.env.GITHUB_ENV) process.exit(1);
+            process.stdout.write(`::add-mask::${serviceRoleKey}\n`);
+            appendFileSync(process.env.GITHUB_ENV, `NEXT_PUBLIC_SUPABASE_URL=${apiUrl}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=${anonKey}\nSUPABASE_SERVICE_ROLE_KEY=${serviceRoleKey}\n`);
+          '
+
+      - name: Check generated database types
+        run: |
+          npm run db:types
+          git diff --exit-code -- apps/web/src/types/database.generated.ts
+
+      - name: Prepare runtime-only fixture password
+        run: |
+          PHASE2_FIXTURE_PASSWORD="$(node -e 'process.stdout.write(`Aa1!${require("node:crypto").randomBytes(32).toString("base64url")}`)')"
+          echo "::add-mask::${PHASE2_FIXTURE_PASSWORD}"
+          printf 'PHASE2_FIXTURE_PASSWORD=%s\n' "${PHASE2_FIXTURE_PASSWORD}" >> "${GITHUB_ENV}"
+
+      - name: Seed fictional Phase 2 fixtures
+        run: npm run fixtures:phase2
+
+      - name: Run Phase 2 security checks
+        run: npm run test:security
+
+      - name: Install pinned Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run Chromium, Firefox, and WebKit checks
+        run: npm run test:e2e
 
       - name: Build web image
         run: npm run docker:build:web
 
       - name: Build worker image
         run: npm run docker:build:worker
+
+      - name: Verify live containers and graceful shutdown
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm --force aso-web-phase-2 aso-worker-phase-2 >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run --detach --name aso-web-phase-2 --publish 3000:3000 aso-web:phase-2
+          docker run --detach --name aso-worker-phase-2 --publish 8081:8081 aso-worker:phase-2
+          wait_for_health() {
+            local container="$1"
+            for _ in $(seq 1 30); do
+              if [ "$(docker inspect --format '{{.State.Health.Status}}' "${container}")" = "healthy" ]; then
+                return 0
+              fi
+              sleep 2
+            done
+            docker logs "${container}"
+            return 1
+          }
+          wait_for_health aso-web-phase-2
+          wait_for_health aso-worker-phase-2
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/health/live >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/health/ready >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:3000/ >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:3000/auth/sign-in >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8081/health/live >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8081/health/ready >/dev/null
+          docker stop --time 20 aso-web-phase-2 aso-worker-phase-2 >/dev/null
+          test "$(docker inspect --format '{{.State.ExitCode}}' aso-web-phase-2)" = "0"
+          test "$(docker inspect --format '{{.State.ExitCode}}' aso-worker-phase-2)" = "0"
+          cleanup
+          trap - EXIT
+
+      - name: Stop local Supabase
+        if: always()
+        run: npm run db:stop

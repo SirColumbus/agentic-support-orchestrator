@@ -1,30 +1,36 @@
-export default function HomePage() {
-  return (
-    <main>
-      <div className="shell">
-        <section className="identity" aria-labelledby="project-title">
-          <div className="introduction">
-            <p className="eyebrow">Northstar engineering foundation</p>
-            <h1 id="project-title">Agentic Support Orchestrator</h1>
-            <p className="summary">
-              A multi-tenant support-operations platform built around deterministic policy,
-              controlled action, human oversight, and complete auditability.
-            </p>
-          </div>
+import { listCases, type SupportCase } from '../modules/cases/application/queries';
+import { getHelpCenterViewer } from '../modules/support/application/help-center-viewer';
+import { CustomerCasesPanel } from '../modules/support/ui/customer-cases-panel';
+import { HelpCenterFrame } from '../modules/support/ui/help-center-frame';
+import { HelpCenterHome } from '../modules/support/ui/help-center-home';
 
-          <aside className="status-panel" aria-label="Current project phase">
-            <div>
-              <p className="status-label">Current phase</p>
-              <p className="phase">Phase 1 foundation</p>
-            </div>
-            <ul className="foundation-list">
-              <li>Independent web and worker services</li>
-              <li>Validated configuration and safe logging</li>
-              <li>Versioned database and container foundations</li>
-            </ul>
-          </aside>
-        </section>
-      </div>
-    </main>
+interface PageProperties {
+  readonly searchParams: Promise<{ readonly support?: string }>;
+}
+
+export default async function HomePage({ searchParams }: PageProperties) {
+  const [{ support }, viewer] = await Promise.all([searchParams, getHelpCenterViewer()]);
+  let cases: readonly SupportCase[] | undefined;
+  let casesUnavailable = false;
+  if (viewer.customerTenantSlug !== undefined) {
+    try {
+      cases = await listCases();
+    } catch {
+      cases = [];
+      casesUnavailable = true;
+    }
+  }
+
+  return (
+    <HelpCenterFrame autoOpenSupport={support === 'open'} viewer={viewer}>
+      <HelpCenterHome />
+      {viewer.customerTenantSlug === undefined || cases === undefined ? null : (
+        <CustomerCasesPanel
+          cases={cases}
+          tenantSlug={viewer.customerTenantSlug}
+          unavailable={casesUnavailable}
+        />
+      )}
+    </HelpCenterFrame>
   );
 }
