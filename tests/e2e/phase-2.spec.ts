@@ -313,7 +313,7 @@ test('staff and customer complete the manual information and resolution workflow
   await expect(page.locator('.status-pill')).toHaveText('Submitted');
 
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL(/\/auth\/sign-in$/u);
+  await expect(page).toHaveURL(/\/$/u);
   await signIn(
     page,
     agentEmail,
