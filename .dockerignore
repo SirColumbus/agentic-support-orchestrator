@@ -1,0 +1,14 @@
+.DS_Store
+.env*
+.git
+.github
+**/.next
+**/*.tsbuildinfo
+**/coverage
+**/node_modules
+docs
+supabase/.branches
+supabase/.temp
+**/dist
+**/*.test.ts
+**/*.test.tsx

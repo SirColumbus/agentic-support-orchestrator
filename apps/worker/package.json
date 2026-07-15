@@ -1,0 +1,24 @@
+{
+  "name": "@aso/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "dev": "node ../../scripts/run-local.mjs worker",
+    "prebuild": "npm run build --workspace=@aso/config && npm run build --workspace=@aso/logging",
+    "predev": "npm run build --workspace=@aso/config && npm run build --workspace=@aso/logging",
+    "pretypecheck": "npm run build --workspace=@aso/config && npm run build --workspace=@aso/logging",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aso/config": "0.1.0",
+    "@aso/logging": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "tsx": "4.23.1",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "declaration": true,
+    "declarationMap": true,
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "dist",
+    "paths": {
+      "@aso/config/public": ["../../packages/config/dist/public.d.ts"],
+      "@aso/config/web": ["../../packages/config/dist/web.d.ts"],
+      "@aso/config/worker": ["../../packages/config/dist/worker.d.ts"],
+      "@aso/logging": ["../../packages/logging/dist/index.d.ts"]
+    },
+    "rootDir": "src",
+    "sourceMap": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"]
+}

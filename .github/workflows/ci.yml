@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phase-1:
+    name: Phase 1 foundation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_ENV: test
+      APP_REVISION: ${{ github.sha }}
+      APP_VERSION: 0.1.0
+      HOSTNAME: 0.0.0.0
+      LOG_LEVEL: silent
+      NEXT_PUBLIC_APP_ENV: test
+      PORT: 3000
+      WORKER_HEALTH_HOST: 0.0.0.0
+      WORKER_HEALTH_PORT: 8081
+      WORKER_SHUTDOWN_TIMEOUT_MS: 10000
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.18.0
+          cache: npm
+
+      - name: Set up exact npm
+        run: npm install --global npm@11.8.0
+
+      - name: Report pinned toolchain
+        run: |
+          node --version
+          npm --version
+
+      - name: Install exact dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Build applications
+        run: npm run build
+
+      - name: Start local Supabase
+        run: npm run db:start
+
+      - name: Verify clean database migrations
+        run: npm run db:verify
+
+      - name: Stop local Supabase
+        if: always()
+        run: npm run db:stop
+
+      - name: Build web image
+        run: npm run docker:build:web
+
+      - name: Build worker image
+        run: npm run docker:build:worker

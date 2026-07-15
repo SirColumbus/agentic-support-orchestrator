@@ -1,0 +1,30 @@
+{
+  "name": "@aso/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "dev": "node ../../scripts/run-local.mjs web",
+    "prebuild": "npm run build --workspace=@aso/config && npm run build --workspace=@aso/logging",
+    "predev": "npm run build --workspace=@aso/config && npm run build --workspace=@aso/logging",
+    "pretypecheck": "npm run build --workspace=@aso/config && npm run build --workspace=@aso/logging",
+    "postbuild": "node ../../scripts/prepare-web-runtime.mjs",
+    "start": "node .next/standalone/start-web.mjs",
+    "typecheck": "tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aso/config": "0.1.0",
+    "@aso/logging": "0.1.0",
+    "next": "16.2.10",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "typescript": "6.0.3"
+  }
+}
