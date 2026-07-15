@@ -1,10 +1,8 @@
 # Phase 1 completion report
 
-Status: **PASS — local implementation, database, Docker image/runtime, clean-checkout CI, and baseline revalidation gates pass**
+Status: **PASS — all required local and clean GitHub Actions implementation, database, and Docker gates pass**
 
-Evidence timestamp: 2026-07-15T09:38:28+01:00
-
-External evidence closed: 2026-07-15T10:15:33+01:00
+Evidence timestamp: 2026-07-15T10:06:43+01:00
 
 Scope: reproducible engineering foundation only
 
@@ -27,7 +25,7 @@ Scope: reproducible engineering foundation only
 - Added bounded npm registry retries without weakening lockfile enforcement or audit gates.
 - Added a least-privilege GitHub Actions workflow covering install, audit, quality gates, database verification, and both image builds.
 - Added the Phase 1 runbook to the root README.
-- Created the authorized private GitHub repository `SirColumbus/agentic-support-orchestrator`, configured it as `origin`, and pushed the Phase 1 baseline commit `d135f0189983fffb3b5068ffa0e4f2de13ee86e9` to `main`.
+- Created the authorized private GitHub repository `SirColumbus/agentic-support-orchestrator`, configured it as `origin`, created the single confirmed initial commit `d135f0189983fffb3b5068ffa0e4f2de13ee86e9`, and pushed `main` without force or history rewriting.
 
 ## Structure rationale
 
@@ -37,29 +35,30 @@ The web and worker are separate deployable processes because they have different
 
 ### Passed
 
-| Command or check                                   | Result                                                                                                                                                                                                                                             |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 artifact/preflight inspection              | PASS; registered artifacts exist and Phase 0 is marked PASS.                                                                                                                                                                                       |
-| `npm ci`                                           | PASS; 327 packages installed from the lockfile. Local Node 24.13.1 produced the expected engine warning because the repository pins 24.18.0; npm matched 11.8.0.                                                                                   |
-| `npm audit --json`                                 | PASS; 0 vulnerabilities at every severity.                                                                                                                                                                                                         |
-| `npm run verify`                                   | PASS with the required localhost permission: format, zero-warning lint, strict typecheck, 4 test files/10 tests with no skips, shared-package/worker builds, and optimized standalone web build.                                                   |
-| Web/worker host runtime failure and success probes | PASS; valid configurations served health endpoints and shut down cleanly, while missing configurations exited before binding with generic `STARTUP_FAILED` metadata.                                                                               |
-| Web visual/browser QA                              | PASS at 1440×1000 and 390×844; no horizontal overflow, console error, or console warning.                                                                                                                                                          |
-| Docker Desktop data recovery                       | PASS after explicit user authorization. Docker was stopped, only its corrupted `Docker.raw` data disk was removed, and Docker recreated a clean VM. Project and Git data were untouched.                                                           |
-| `docker version` after recovery                    | PASS; client/server Engine 29.6.1 on Docker Desktop 4.82.0.                                                                                                                                                                                        |
-| `npm run db:start` after recovery                  | PASS; a clean local Supabase image set started and applied migration `20260715000100`. Standard local-only demo credentials printed by the CLI were not copied into project files or this report.                                                  |
-| `npm run db:verify` after recovery                 | PASS; clean reset, migration application, Supabase lint with no schema errors, migration-state parity, and direct pgvector assertion.                                                                                                              |
-| `npm run docker:build:web` after recovery          | PASS; exact Node 24.18.0/npm 11.8.0 toolchain, locked install with 0 vulnerabilities, production Next build, BuildKit commit, export, and unpack.                                                                                                  |
-| `npm run docker:build:worker` after recovery       | PASS; 18-package production-only install with 0 vulnerabilities, full locked build install, TypeScript build, BuildKit commit, export, and unpack. This is the exact gate that previously exposed the corrupted VM metadata store.                 |
-| Web image runtime                                  | PASS; Docker health reported healthy, `/api/health/live` and `/api/health/ready` returned safe 200 responses, the identification page rendered, and SIGTERM stopped the container within the timeout.                                              |
-| Worker image runtime                               | PASS; Docker health reported healthy, liveness/readiness returned safe 200 responses, unsupported POST returned controlled 405 with `Allow: GET`, and SIGTERM logged shutdown start/completion before exit.                                        |
-| `npm run db:stop`                                  | PASS; local Supabase stopped cleanly after verification.                                                                                                                                                                                           |
-| Unsafe-type and disabled-test scans                | PASS; no explicit `any`, unsafe double assertion, TypeScript suppression, `.skip`, or `.only` in application/package source.                                                                                                                       |
-| Scope scan                                         | PASS; only an explicit migration comment stating pg-boss is deferred matched future-scope terms.                                                                                                                                                   |
-| Credential scan                                    | PASS; matches are deliberately fake redaction/public-separation fixtures only. No credential-like project value was found.                                                                                                                         |
-| Intended/ignored file inventory                    | PASS; `.env*` except `.env.example`, `.DS_Store`, `node_modules`, `.next`, `dist`, coverage, TypeScript build state, and local Supabase state remain ignored.                                                                                      |
-| GitHub Actions clean-checkout CI                   | PASS; run `29401886822` checked out commit `d135f0189983fffb3b5068ffa0e4f2de13ee86e9` and passed install, audit, format, lint, typecheck, 10 tests, application builds, clean Supabase verification, and both Docker image builds.                 |
-| Phase 2 preflight baseline revalidation            | PASS on 2026-07-15; `npm ci`, `npm audit --audit-level=moderate`, permitted-localhost `npm run verify`, clean `npm run db:verify`, both Docker image builds, live image health/route probes, and graceful stops all passed before Phase 2 changes. |
+| Command or check                                   | Result                                                                                                                                                                                                                             |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0 artifact/preflight inspection              | PASS; registered artifacts exist and Phase 0 is marked PASS.                                                                                                                                                                       |
+| `npm ci`                                           | PASS; 327 packages installed from the lockfile. Local Node 24.13.1 produced the expected engine warning because the repository pins 24.18.0; npm matched 11.8.0.                                                                   |
+| `npm audit --json`                                 | PASS; 0 vulnerabilities at every severity.                                                                                                                                                                                         |
+| `npm run verify`                                   | PASS with the required localhost permission: format, zero-warning lint, strict typecheck, 4 test files/10 tests with no skips, shared-package/worker builds, and optimized standalone web build.                                   |
+| Web/worker host runtime failure and success probes | PASS; valid configurations served health endpoints and shut down cleanly, while missing configurations exited before binding with generic `STARTUP_FAILED` metadata.                                                               |
+| Web visual/browser QA                              | PASS at 1440×1000 and 390×844; no horizontal overflow, console error, or console warning.                                                                                                                                          |
+| Docker Desktop data recovery                       | PASS after explicit user authorization. Docker was stopped, only its corrupted `Docker.raw` data disk was removed, and Docker recreated a clean VM. Project and Git data were untouched.                                           |
+| `docker version` after recovery                    | PASS; client/server Engine 29.6.1 on Docker Desktop 4.82.0.                                                                                                                                                                        |
+| `npm run db:start` after recovery                  | PASS; a clean local Supabase image set started and applied migration `20260715000100`. Standard local-only demo credentials printed by the CLI were not copied into project files or this report.                                  |
+| `npm run db:verify` after recovery                 | PASS; clean reset, migration application, Supabase lint with no schema errors, migration-state parity, and direct pgvector assertion.                                                                                              |
+| `npm run docker:build:web` after recovery          | PASS; exact Node 24.18.0/npm 11.8.0 toolchain, locked install with 0 vulnerabilities, production Next build, BuildKit commit, export, and unpack.                                                                                  |
+| `npm run docker:build:worker` after recovery       | PASS; 18-package production-only install with 0 vulnerabilities, full locked build install, TypeScript build, BuildKit commit, export, and unpack. This is the exact gate that previously exposed the corrupted VM metadata store. |
+| Web image runtime                                  | PASS; Docker health reported healthy, `/api/health/live` and `/api/health/ready` returned safe 200 responses, the identification page rendered, and SIGTERM stopped the container within the timeout.                              |
+| Worker image runtime                               | PASS; Docker health reported healthy, liveness/readiness returned safe 200 responses, unsupported POST returned controlled 405 with `Allow: GET`, and SIGTERM logged shutdown start/completion before exit.                        |
+| `npm run db:stop`                                  | PASS; local Supabase stopped cleanly after verification.                                                                                                                                                                           |
+| GitHub Actions run `29401886822`                   | PASS; see clean-run evidence below.                                                                                                                                                                                                |
+| Unsafe-type and disabled-test scans                | PASS; no explicit `any`, unsafe double assertion, TypeScript suppression, `.skip`, or `.only` in application/package source.                                                                                                       |
+| Scope scan                                         | PASS; only an explicit migration comment stating pg-boss is deferred matched future-scope terms.                                                                                                                                   |
+| Credential scan                                    | PASS; matches are deliberately fake redaction/public-separation fixtures only. No credential-like project value was found.                                                                                                         |
+| Intended/ignored file inventory                    | PASS; `.env*` except `.env.example`, `.DS_Store`, `node_modules`, `.next`, `dist`, coverage, TypeScript build state, and local Supabase state remain ignored.                                                                      |
+
+GitHub Actions completed in 4m18s against clean commit `d135f0189983fffb3b5068ffa0e4f2de13ee86e9`. Exact toolchain setup, lockfile install, audit, format, lint, typecheck, tests, application builds, clean Supabase migration verification, cleanup, and both Docker image builds passed. Run evidence: <https://github.com/SirColumbus/agentic-support-orchestrator/actions/runs/29401886822>.
 
 The adversarial probes found and corrected three issues before handoff: Next.js instrumentation alone did not terminate on invalid configuration; the container used its bundled npm instead of the declared version; and the Docker context included nested `.next` output. A container registry `ECONNRESET` also occurred; bounded retries were added, and subsequent clean image builds passed. No gate was weakened.
 
@@ -89,6 +88,7 @@ No unresolved Critical or High code issue was found.
 
 ## Limitations
 
+- GitHub Actions completed successfully against a clean checkout of the pushed initial commit. Run evidence: <https://github.com/SirColumbus/agentic-support-orchestrator/actions/runs/29401886822>.
 - Local non-container checks use Node 24.13.1; both successful clean container builds use the exact pinned Node 24.18.0 and npm 11.8.0 toolchain.
 - The Docker reset intentionally removed pre-existing local Docker images, containers, volumes, and build cache. The verified Supabase stack was stopped cleanly; its newly created local database volume remains local-only.
 - No authentication, support workflow, refund policy, AI, provider, portal, dashboard, queue, business schema, or Railway deployment behavior is implemented, by design.
@@ -99,4 +99,4 @@ Recurring cost change: **$0 observed**. One private GitHub source repository was
 
 ## Final disposition
 
-**PASS.** The implementation, security boundaries, deterministic tests, clean database migration, exact-toolchain image builds, live container checks, committed baseline, and clean-checkout GitHub Actions run pass with no unresolved Critical or High code issue. Phase 1 is complete and supplies a valid baseline for Phase 2.
+**PASS.** The implementation, security boundaries, deterministic tests, clean database migration, exact-toolchain image builds, live container checks, initial commit/push, and clean GitHub Actions reproduction pass with no unresolved Critical or High code issue. Phase 1 is formally closed within its approved engineering-foundation scope.
