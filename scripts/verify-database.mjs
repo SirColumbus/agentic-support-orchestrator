@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
+import { dockerCommand } from './docker-command.mjs';
+
 const projectId = 'agentic-support-orchestrator';
 
 const run = (command, args, captureOutput = false) => {
@@ -22,11 +24,11 @@ const run = (command, args, captureOutput = false) => {
 };
 
 run('supabase', ['db', 'reset', '--local', '--no-seed']);
-run('supabase', ['db', 'lint', '--local', '--level', 'error']);
+run('supabase', ['db', 'lint', '--local', '--level', 'error', '--fail-on', 'error']);
 run('supabase', ['migration', 'list', '--local']);
 
 const vectorExtension = run(
-  'docker',
+  dockerCommand,
   [
     'exec',
     `supabase_db_${projectId}`,

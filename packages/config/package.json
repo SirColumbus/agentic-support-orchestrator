@@ -4,6 +4,18 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./admin": {
+      "types": "./dist/admin.d.ts",
+      "default": "./dist/admin.js"
+    },
+    "./fixture-password": {
+      "types": "./dist/fixture-password.d.ts",
+      "default": "./dist/fixture-password.js"
+    },
+    "./password-policy": {
+      "types": "./dist/password-policy.d.ts",
+      "default": "./dist/password-policy.js"
+    },
     "./public": {
       "types": "./dist/public.d.ts",
       "default": "./dist/public.js"
