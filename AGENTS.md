@@ -6,6 +6,16 @@ Agentic Support Orchestrator is a multi-tenant support-operations platform. Refu
 
 Read `docs/phase-0/README.md` and all registered artifacts before changing architecture or domain behaviour.
 
+## Active product direction
+
+Phase 2 uses a governed conversational support agent as the primary customer intake and case-orchestration surface. Read `docs/phase-2/product-direction.md` before changing customer support UX, agent behaviour, case creation, approvals, or controlled actions.
+
+- Do not restore a visible multi-step or form-first case intake as the primary customer journey.
+- Keep cases durable and trackable behind the conversation; `My cases` is the persistent history surface.
+- Ask for clarification and references contextually in the conversation, only when relevant.
+- Keep non-refund topics to guidance, intake, and human routing until their workflow contracts are approved.
+- Preserve the Phase 0 authority boundary: the model never approves or executes consequential actions.
+
 ## Working rules
 
 - Preserve locked Phase 0 decisions; use an ADR for proposed changes.

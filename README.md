@@ -1,8 +1,10 @@
 # Agentic Support Orchestrator
 
-Agentic Support Orchestrator is a multi-tenant customer-support operations platform. The Phase 2 working tree adds a real Supabase-authenticated customer support portal, a staff case inbox, and minimal tenant membership administration on top of the reviewed Phase 1 foundation.
+Agentic Support Orchestrator is a multi-tenant customer-support operations platform. Its primary customer experience is a governed conversational support agent: customers ask naturally, the agent gathers only relevant context, and the platform creates or updates a durable case behind the conversation when tracking or human work is needed. `My cases` remains the persistent history and follow-up surface.
 
-Refund handling remains a future workflow. Phase 2 only records a customer-reported category and supports manual triage; it does not classify with AI, authorize or execute refunds, call providers, create jobs, or simulate external integrations. The locked product and architecture contract is indexed at [docs/phase-0/README.md](docs/phase-0/README.md).
+Refund handling is the first complete controlled workflow, not the entire product. The agent may classify intent, retrieve allowlisted evidence, explain next steps, and recommend a refund, but it cannot authorize or execute one. Consequential actions require deterministic policy, independent human approval, exact non-model execution, and an audit trail. Other topics remain guidance, intake, or human routing until their workflow contracts are approved.
+
+The active customer-experience contract is [docs/phase-2/product-direction.md](docs/phase-2/product-direction.md). The locked product and architecture contract remains indexed at [docs/phase-0/README.md](docs/phase-0/README.md).
 
 ## Prerequisites
 
