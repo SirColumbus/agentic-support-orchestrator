@@ -162,7 +162,7 @@ export const completeMfa = async (
 
 export const attachScreenshot = async (page: Page, testInfo: TestInfo, name: string) => {
   const outputPath = testInfo.outputPath(`${name}.png`);
-  await page.screenshot({ fullPage: true, path: outputPath });
+  await page.screenshot({ caret: 'initial', fullPage: true, path: outputPath });
   await testInfo.attach(name, {
     contentType: 'image/png',
     path: outputPath,
