@@ -48,7 +48,10 @@ export default async function CustomerCaseDetailPage({ params }: PageProperties)
                 </div>
                 <div>
                   <dt>Workflow</dt>
-                  <dd>Manual triage · AI disabled</dd>
+                  <dd>
+                    {detail.case.workflow_type.replaceAll('_', ' ').toLocaleLowerCase()} ·{' '}
+                    {detail.case.ai_condition.replaceAll('_', ' ').toLocaleLowerCase()}
+                  </dd>
                 </div>
                 {detail.case.order_reference === null ? null : (
                   <div>
@@ -58,6 +61,47 @@ export default async function CustomerCaseDetailPage({ params }: PageProperties)
                 )}
               </dl>
             </section>
+            {detail.conversation === null ? null : (
+              <section
+                className="customer-conversation"
+                aria-labelledby="customer-conversation-title"
+              >
+                <p className="eyebrow">Conversation context</p>
+                <h2 id="customer-conversation-title">Support conversation</h2>
+                {detail.conversationMessages.map((message) => (
+                  <article
+                    className={`customer-conversation-${message.role.toLocaleLowerCase()}`}
+                    key={message.id}
+                  >
+                    <strong>
+                      {message.role === 'CUSTOMER'
+                        ? 'You'
+                        : message.role === 'AGENT'
+                          ? 'Northstar Support'
+                          : 'Progress'}
+                    </strong>
+                    <p>{message.body}</p>
+                  </article>
+                ))}
+              </section>
+            )}
+            {detail.refundProposal === null ? null : (
+              <section
+                className="governance-card customer-governance"
+                aria-labelledby="customer-governance-title"
+              >
+                <p className="eyebrow">Human-controlled request · fixture provider</p>
+                <h2 id="customer-governance-title">Refund status</h2>
+                <p>
+                  {detail.refundProposal.status.replaceAll('_', ' ').toLocaleLowerCase()} ·{' '}
+                  {(detail.refundProposal.amount_minor / 100).toLocaleString('en', {
+                    currency: detail.refundProposal.currency,
+                    style: 'currency',
+                  })}
+                </p>
+                <small>AI did not approve or execute this action.</small>
+              </section>
+            )}
             {detail.case.status === 'RESOLVED' && detail.case.resolution_summary !== null ? (
               <section className="resolution-card" aria-labelledby="case-resolution-title">
                 <p className="eyebrow">Manual support outcome</p>

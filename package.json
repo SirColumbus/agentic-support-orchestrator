@@ -34,6 +34,7 @@
     "docker:build:worker": "docker build --file apps/worker/Dockerfile --tag aso-worker:phase-2 .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "fixtures:configure": "npm run build --workspace=@aso/config && node scripts/configure-fixture-password.mjs && npm run fixtures:phase2",
     "fixtures:phase2": "node scripts/phase-2-fixtures.mjs",
     "prefixures:phase2": "npm run build --workspace=@aso/config",
     "lint": "eslint . --max-warnings=0",

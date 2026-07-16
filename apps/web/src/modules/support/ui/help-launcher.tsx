@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { GuidedCaseForm } from './guided-case-form';
+import { SupportConversation } from './support-conversation';
 
 interface HelpLauncherProperties {
   readonly autoOpen?: boolean;
@@ -12,8 +12,7 @@ interface HelpLauncherProperties {
 export const HelpLauncher = ({ autoOpen = false, customerTenantSlug }: HelpLauncherProperties) => {
   const [intakeKey, setIntakeKey] = useState(0);
   const [isOpen, setIsOpen] = useState(autoOpen);
-  const [question, setQuestion] = useState('');
-  const inputReference = useRef<HTMLInputElement>(null);
+  const inputReference = useRef<HTMLTextAreaElement>(null);
   const dialogReference = useRef<HTMLElement>(null);
   const launcherReference = useRef<HTMLButtonElement>(null);
 
@@ -62,20 +61,12 @@ export const HelpLauncher = ({ autoOpen = false, customerTenantSlug }: HelpLaunc
     };
   }, [isOpen]);
 
-  const continueToSupport = (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmedQuestion = question.trim();
-    if (trimmedQuestion.length === 0) return;
-    window.sessionStorage.setItem('northstar-support-question', trimmedQuestion);
-    window.location.assign(`/auth/sign-in?next=${encodeURIComponent('/?support=open')}`);
-  };
-
   return (
     <>
       {isOpen ? (
         <section
           id="northstar-help-drawer"
-          aria-labelledby={customerTenantSlug === undefined ? 'help-drawer-title' : 'contact-title'}
+          aria-label="Northstar Support"
           aria-modal="true"
           className="help-drawer"
           ref={dialogReference}
@@ -86,7 +77,8 @@ export const HelpLauncher = ({ autoOpen = false, customerTenantSlug }: HelpLaunc
             <button
               aria-label="Start over"
               onClick={() => {
-                setQuestion('');
+                window.sessionStorage.removeItem('northstar-support-conversation');
+                window.sessionStorage.removeItem('northstar-support-draft');
                 setIntakeKey((current) => current + 1);
               }}
               type="button"
@@ -101,49 +93,13 @@ export const HelpLauncher = ({ autoOpen = false, customerTenantSlug }: HelpLaunc
               </svg>
             </button>
           </div>
-          {customerTenantSlug === undefined ? (
-            <>
-              <div className="help-drawer-title">
-                <h2 id="help-drawer-title">
-                  Get help from
-                  <br />
-                  Northstar Support
-                </h2>
-              </div>
-              <form className="help-drawer-form" onSubmit={continueToSupport}>
-                <div className="help-question-field">
-                  <span aria-hidden="true">＋</span>
-                  <label>
-                    <span className="sr-only">Ask a support question</span>
-                    <input
-                      maxLength={2_000}
-                      onChange={(event) => {
-                        setQuestion(event.target.value);
-                      }}
-                      placeholder="Ask a support question..."
-                      ref={inputReference}
-                      required
-                      value={question}
-                    />
-                  </label>
-                  <button
-                    aria-label="Continue to sign in"
-                    disabled={question.trim().length === 0}
-                    type="submit"
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24">
-                      <path d="M12 19V5m-6 6 6-6 6 6" />
-                    </svg>
-                  </button>
-                </div>
-                <p>Sign in to create a trackable support case. This is not AI or live chat.</p>
-              </form>
-            </>
-          ) : (
-            <div className="help-drawer-content">
-              <GuidedCaseForm key={intakeKey} tenantSlug={customerTenantSlug} variant="drawer" />
-            </div>
-          )}
+          <div className="help-drawer-content">
+            <SupportConversation
+              inputReference={inputReference}
+              key={intakeKey}
+              tenantSlug={customerTenantSlug}
+            />
+          </div>
         </section>
       ) : null}
       {isOpen ? null : (

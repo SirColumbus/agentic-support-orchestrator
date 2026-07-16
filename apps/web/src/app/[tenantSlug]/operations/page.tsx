@@ -5,7 +5,16 @@ import { requirePageMembership } from '../../../modules/identity/application/ses
 import { agentRoles } from '../../../modules/identity/domain/roles';
 import { OperationsShell } from '../../../modules/operations/ui/operations-shell';
 
-const allowedStatuses = ['SUBMITTED', 'IN_REVIEW', 'NEEDS_INFO', 'RESOLVED', 'CANCELLED'] as const;
+const allowedStatuses = [
+  'SUBMITTED',
+  'IN_REVIEW',
+  'NEEDS_INFO',
+  'PENDING_APPROVAL',
+  'ESCALATED',
+  'ACTION_IN_PROGRESS',
+  'RESOLVED',
+  'CANCELLED',
+] as const;
 
 interface PageProperties {
   readonly params: Promise<{ readonly tenantSlug: string }>;

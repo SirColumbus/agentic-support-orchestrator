@@ -21,7 +21,7 @@ const targets = {
   },
   worker: {
     args: ['--import', 'tsx', path.join(repositoryRoot, 'apps/worker/src/index.ts')],
-    cwd: path.join(repositoryRoot, 'apps/worker'),
+    cwd: repositoryRoot,
   },
 };
 
@@ -47,12 +47,17 @@ for (const [name, value] of Object.entries(localDefaults)) {
   process.env[name] ??= value;
 }
 
-if (
+const needsWebSupabase =
   requestedTarget === 'web' &&
   (process.env['NEXT_PUBLIC_SUPABASE_URL'] === undefined ||
     process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] === undefined ||
-    process.env['SUPABASE_SERVICE_ROLE_KEY'] === undefined)
-) {
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] === undefined);
+const needsWorkerDatabase =
+  requestedTarget === 'worker' &&
+  process.env['WORKER_JOB_MODE'] === 'enabled' &&
+  process.env['DATABASE_URL'] === undefined;
+
+if (needsWebSupabase || needsWorkerDatabase) {
   const status = spawnSync('supabase', ['status', '-o', 'env'], {
     cwd: repositoryRoot,
     encoding: 'utf8',
@@ -70,9 +75,13 @@ if (
       .filter((match) => match !== null)
       .map((match) => [match[1], match[2]]),
   );
-  process.env['NEXT_PUBLIC_SUPABASE_URL'] ??= values.get('API_URL');
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] ??= values.get('ANON_KEY');
-  process.env['SUPABASE_SERVICE_ROLE_KEY'] ??= values.get('SERVICE_ROLE_KEY');
+  if (requestedTarget === 'web') {
+    process.env['NEXT_PUBLIC_SUPABASE_URL'] ??= values.get('API_URL');
+    process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] ??= values.get('ANON_KEY');
+    process.env['SUPABASE_SERVICE_ROLE_KEY'] ??= values.get('SERVICE_ROLE_KEY');
+  } else {
+    process.env['DATABASE_URL'] ??= values.get('DB_URL');
+  }
 }
 
 const child = spawn(process.execPath, target.args, {

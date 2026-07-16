@@ -2,134 +2,102 @@
 
 Status: **LOCAL PASS — clean-checkout CI and review pending**
 
-Evidence timestamp: 2026-07-15T21:59:10+01:00
+Evidence timestamp: 2026-07-16T10:22:12+01:00
 
 Branch: `feature/phase-2-support-portal`
 
-Baseline: `d135f0189983fffb3b5068ffa0e4f2de13ee86e9` (`main` and `origin/main`)
+Working-tree base: `974bf3b4e2089b169d4fab71054e41c48b7723e1`
 
-Scope: secure identity, tenancy, and shared support-case foundation. Supabase local services and fictional fixtures are verification infrastructure, not production integrations. Guided intake is deterministic UI, not AI or live-agent chat.
+Stable baseline: `d135f0189983fffb3b5068ffa0e4f2de13ee86e9` (`main`)
 
-## Completed scope
+## Delivered scope
 
-- Added Northstar-branded Help Center, accessible guided support drawer, authenticated case intake, My Cases, customer case history/messages, responsive empty/error states, and manual resolution summaries.
-- Added staff operations inbox, category/status filters, claim, customer-visible message, internal note, information request, and controlled no-action closure workflows.
-- Added administrator membership listing, customer/agent invitation, invitation acceptance, and immediate membership disable/session revocation.
-- Implemented Supabase email/password sign-in, sign-out, recovery/reset, email-link callback, protected-route refresh, safe expired-link behavior, and staff TOTP enrollment/challenge.
-- Enforced active database memberships for customer, agent, approver, and administrator roles. Staff access requires AAL2. Approvers and administrators do not inherit agent case access.
-- Implemented draft creation/edit/submission/cancellation, case listing/detail, customer-visible messages, concurrent claim protection, information request/response, internal notes, and manual closure.
-- Kept AI analysis, refund eligibility/proposals/approval/execution, provider calls, queues, autonomous changes, live chat, and external notifications out of Phase 2.
+- Replaced the visible guided intake form with a natural-language support conversation drawer on desktop and mobile.
+- Added signed-out draft preservation in `sessionStorage`; draft content is never placed in the URL. Authentication is required before account context is read or a conversation is persisted.
+- Added durable tenant-owned conversations, messages, progress events, agent runs, recommendations, cases, refund proposals, approval events, and controlled-action executions.
+- Added a provider-neutral LangGraph support-agent boundary with strict Zod input/output contracts, allowlisted read-only tools, explicit timeouts/retries, and a deterministic local fixture gateway.
+- Added intent classification, clarification/reference requests, customer-requested human escalation, transcript-to-case creation, visible progress states, and authenticated conversation resume.
+- Preserved the Phase 0 authority boundary: AI may organize evidence and recommend next steps, but it cannot approve or execute refunds.
+- Added agent refund-proposal preparation from fictional transaction/policy evidence, independent AAL2 approver review, proposer/approver separation of duties, and an immutable approval snapshot.
+- Added worker-only exact execution through pg-boss. Approval creates at most one execution/job; rejection creates none; duplicate completion cannot repeat the balance change.
+- Added customer case context, staff transcript/recommendation visibility, and a dedicated approver workspace.
+- Kept all commerce/model behavior visibly labelled as fixture-only and rejected fixture modes outside local/test environments.
 
-## Architecture and dependencies
+## Architecture
 
-The implementation remains a lean modular monolith. UI, route orchestration, identity/session policy, case/admin application commands, typed Supabase access, and PostgreSQL policy are separated under the existing web application. Consequential state transitions are atomic PostgreSQL RPCs; route handlers validate request size, origin, CSRF token, route parameters, and Zod contracts before calling application modules.
+The application remains a modular monolith. UI, route orchestration, identity policy, support/case application modules, agent graph, worker repositories/executors, and PostgreSQL policy are separated. Trust boundaries validate request size, origin, CSRF token, route parameters, RPC inputs, queue payloads, and model output.
 
-Exact direct additions are `@supabase/supabase-js` 2.110.5, `@supabase/ssr` 0.12.3, `@playwright/test` 1.61.1, and `@axe-core/playwright` 4.12.1. Zod 4.4.3 is now a direct web dependency because the web trust boundaries import it directly. No ORM, second auth provider, state framework, AI SDK, provider SDK, workflow engine, queue, Redis, storage provider, or notification provider was added.
+The worker uses `@langchain/langgraph` behind a local `ModelGateway` contract and pg-boss against a committed schema. It connects with the no-login `aso_worker` role and can call only narrow private worker functions; it cannot directly read or mutate application tables.
 
-Supabase clients are separated into browser auth, server user-session/RLS, and narrowly scoped server-only admin invitation clients. The service-role key is absent from browser/public configuration and ordinary case paths.
+Direct worker additions are `@langchain/core` 1.2.3, `@langchain/langgraph` 1.4.8, `pg` 8.22.0, `pg-boss` 12.26.0, and Zod. No live model, commerce, payment, email, or notification provider was configured.
 
-## Migrations
+## New migrations
 
-| Migration                                                  | Purpose                                                                                                                                                                   |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20260715103000_phase_2_identity_tenancy_cases.sql`        | Tenant, profile, membership, customer-account, case, message, information-request, audit, command-key, rate-limit, enum, constraint, grant, and initial RLS foundation.   |
-| `20260715104000_phase_2_case_commands.sql`                 | Atomic authorized/idempotent case and membership commands with optimistic concurrency and audit append.                                                                   |
-| `20260715104500_fix_case_message_enum_contract.sql`        | Aligns the case-message enum contract.                                                                                                                                    |
-| `20260715105000_idempotent_invite_activation.sql`          | Adds retry-safe invitation activation.                                                                                                                                    |
-| `20260715105500_fix_invite_activation_variable_scope.sql`  | Corrects invitation activation variable scope.                                                                                                                            |
-| `20260715110000_phase_2_session_and_command_hardening.sql` | Enforces live confirmed sessions at the database boundary, revokes sessions on membership disable, tightens role visibility, and hardens information/closure transitions. |
-| `20260715111000_phase_2_invite_retry_contract.sql`         | Makes administrator invitation retries return the original command result before another Auth call.                                                                       |
+| Migration                                            | Purpose                                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `20260716010000_pgboss_schema.sql`                   | Commits the pg-boss v37 schema so production workers never migrate at runtime.                    |
+| `20260716011000_conversational_support_schema.sql`   | Adds conversation, agent, evidence, approval, execution, RLS, queue, role, and audit foundations. |
+| `20260716012000_conversational_support_commands.sql` | Adds atomic customer, worker, agent, approver, and exactly-once execution commands.               |
 
-All tenant-owned rows have non-null tenant IDs. Composite keys prevent cross-tenant references. Ordinary authenticated users cannot mutate audit events. Security-definer functions use explicit safe search paths, revoked public/anonymous execution, and narrow authenticated grants.
+All tenant-owned rows use non-null tenant IDs and composite ownership constraints. RLS is forced. Customers see only their own data; AAL2 agents see assigned operational data; AAL2 approvers see only pending approval evidence; administrators do not inherit agent or approver access.
 
-## Commands and results
+## Verification evidence
 
-| Command or gate                                                 | Result                                                                                                                                                                                                                                                                                                                |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `node --version && npm --version`                               | Host reports Node 24.13.1 and exact npm 11.8.0. The repository requires Node 24.18.0; `npx --yes node@24.18.0 --version` confirmed the exact runtime is available, and both final images build/run on digest-pinned Node 24.18.0 with npm 11.8.0 in build stages. CI is configured for exact Node 24.18.0/npm 11.8.0. |
-| `npm ci`                                                        | PASS; clean lockfile install completed, 342 packages were installed, 347 audited, and 0 vulnerabilities found. The host emitted the documented Node engine warning above.                                                                                                                                             |
-| `npm audit --audit-level=moderate`                              | PASS; 0 vulnerabilities.                                                                                                                                                                                                                                                                                              |
-| `npm run verify` with validated disposable Supabase environment | PASS; formatting, zero-warning lint, strict typecheck, 8 test files/32 tests, shared/worker builds, and optimized Next.js production build.                                                                                                                                                                           |
-| `npm run db:verify`                                             | PASS; clean reset applied all migrations, database lint returned no findings, local/remote migration state matched, and pgvector was present.                                                                                                                                                                         |
-| `npm run db:types` plus repeat hash comparison                  | PASS; the public database contract is current, formatted, and deterministic.                                                                                                                                                                                                                                          |
-| `npm run fixtures:phase2`                                       | PASS; fictional two-tenant identities/data seeded with an unprinted runtime-only password.                                                                                                                                                                                                                            |
-| `npm run test:security`                                         | PASS; auth, MFA, revocation, role, RLS, ownership, concurrency, idempotency, rate limit, audit, rollback, cross-tenant constraint, and future-state checks passed.                                                                                                                                                    |
-| `npm run test:e2e`                                              | PASS; 9 tests passed in 56.8 seconds with one worker and zero retries across Chromium desktop/mobile, Firefox, and WebKit. No skips or `.only` markers are present.                                                                                                                                                   |
-| `npm run docker:build`                                          | PASS; `aso-web:phase-2` and `aso-worker:phase-2` built from digest-pinned Node 24.18.0 Alpine images. Locked installs reported 0 vulnerabilities.                                                                                                                                                                     |
-| Live container verification                                     | PASS; both images reported Node 24.18.0, became Docker-healthy, served web live/ready/root/sign-in and worker live/ready routes, and exited with code 0 after SIGTERM. Test containers were removed.                                                                                                                  |
-| `npm run db:stop`                                               | PASS; the disposable local Supabase stack stopped cleanly after verification.                                                                                                                                                                                                                                         |
-| `git diff --check`                                              | PASS; no whitespace errors.                                                                                                                                                                                                                                                                                           |
+| Gate                               | Result                                                                                                                                                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run format:check`             | PASS after formatting all changed files.                                                                                                                                                                                               |
+| `npm run lint`                     | PASS with zero warnings.                                                                                                                                                                                                               |
+| `npm run typecheck`                | PASS for config, logging, worker, and web workspaces.                                                                                                                                                                                  |
+| `npm test`                         | PASS: 10 files, 56 tests. The origin regression matrix covers exact origins, safe local loopback aliases, foreign hosts, malformed/missing origins, protocol/port mismatches, and production/preview denial.                           |
+| Configured `npm run build`         | PASS: worker TypeScript build and optimized Next.js production build, including all new support/approval routes.                                                                                                                       |
+| `npm run db:verify`                | PASS: clean reset applied all 11 migrations; database lint returned no findings; local migration state matched; pgvector was present.                                                                                                  |
+| `npm run db:types`                 | PASS: generated public database contract is current and formatted.                                                                                                                                                                     |
+| `npm run test:security`            | PASS: auth, conversation, agent boundary, approval, exactly-once action, MFA, revocation, RLS, ownership, idempotency, rate-limit, audit, and rollback checks.                                                                         |
+| `npm run test:e2e`                 | PASS: 9 tests in 1.2 minutes, one worker, zero retries across Chromium desktop/mobile, Firefox, and WebKit.                                                                                                                            |
+| `npm audit --audit-level=moderate` | PASS: 0 vulnerabilities.                                                                                                                                                                                                               |
+| `npm run docker:build`             | PASS: `aso-web:phase-2` and `aso-worker:phase-2` built on digest-pinned Node 24.18.0; both image installs reported 0 vulnerabilities. The first attempt hit a transient Docker build-network `ECONNRESET`; the unchanged retry passed. |
 
-## Authentication and MFA evidence
+## Security-critical evidence
 
-- Invalid email is rejected before a Supabase request. Unknown email and incorrect password produce the same safe message.
-- Passwords travel from browser forms directly to Supabase; no application password endpoint or server action exists.
-- The same uppercase/number/symbol policy is enforced by both the shared browser contract and Supabase Auth; a direct weak-password update is rejected in the security suite.
-- Recovery uses PKCE through the canonical configured origin. Browser verification proved the email link, callback exchange, password update, and tenant redirect.
-- Invitations use the local email link and browser-only fragment session handoff; tokens are removed from the URL before session establishment, password setup, membership activation, and agent MFA.
-- Protected pages verify the server session, confirmed email, active membership, and live session state. Staff routes preserve safe deep links through MFA and require AAL2 at both application and RLS boundaries.
-- Membership disable deletes active Auth sessions in the same database command; stale JWT access and commands were denied in the security suite.
+- Cross-tenant conversation, case, proposal, and execution probes were denied without revealing ownership.
+- Direct authenticated writes to protected tables and direct worker table reads were denied.
+- Invalid or authority-expanding model output was rejected by the closed schema before persistence.
+- A validated agent result could create advice or a case, but never an approval or action.
+- No controlled-action row or queue job existed before approval.
+- The proposing agent could not approve their own proposal; distinct AAL2 approval succeeded.
+- Duplicate approval produced one approval event, one immutable execution snapshot, and one queue job.
+- Worker completion applied the exact approved amount/reference once; duplicate completion did not decrement the fixture balance again.
+- Rejection produced no execution/job and no balance change.
+- Closed conversations rejected new messages. Rate limits, idempotency keys, and forced audit-failure rollback were verified.
+- Live write-boundary probes confirmed that same-port `localhost`/`127.0.0.1` aliases pass only in local/test and proceed to authentication, while foreign and missing origins remain denied with `ORIGIN_REJECTED`.
 
-## RLS and adversarial evidence
+## Browser and visual evidence
 
-- Northstar customers can read only their own accounts, cases, customer-visible messages, and information requests. Harbor and second-customer probes returned no rows.
-- User-editable metadata tampering did not grant administrator or tenant access.
-- AAL1 staff saw no cases; AAL2 agents saw only permitted Northstar rows. Approver, administrator, and inactive memberships did not inherit case access.
-- Wrong-owner and wrong-tenant identifiers did not reveal resources. Composite tenant foreign-key attacks failed.
-- Two agents raced to claim one case: one succeeded and one received the expected conflict. Stale state versions conflicted without mutation.
-- Duplicate command keys returned the original result without duplicate state changes or audit events. Database-backed rate limits produced controlled rejection.
-- Forced audit failure rolled back the associated state/message mutation. Audit update/delete and forbidden future workflow states were rejected.
-- API probes verified controlled 401, 403, 404, 409, 422, and 429 mappings across browser, unit, and database tests; oversized bodies, bad CSRF tokens, and cross-origin writes were rejected.
+Playwright covers signed-out draft privacy, conversational case escalation, persistence/resume, auth/recovery/invitation/MFA, controlled API errors, customer/staff handoff, internal-note separation, responsive layouts, keyboard focus, accessibility, and overflow. Live inspection at 1440×1000 and 390×844 confirmed the drawer hierarchy, composer visibility, and mobile fit. The black development badge visible in local screenshots is the Next.js development toolbar and is not part of the production build.
 
-## API, UI, accessibility, and visual evidence
-
-Playwright covers sign-in safety, recovery, invitation activation, MFA, guided validation, case create/submit/list/detail/message, API boundaries, staff claim/notes/information/closure, customer response/resolution, internal-note separation, empty/error states, and responsive overflow. Axe reported zero violations on the audited public, auth, customer, and resolved-case pages. Keyboard checks cover drawer focus entry, focus trap, Escape close, and focus restoration. Browser console/page errors and horizontal overflow are asserted absent.
-
-Desktop evidence uses a 1440×1000 viewport:
+Desktop evidence:
 
 - [Help Center](evidence/desktop-help-center.png)
-- [Support drawer](evidence/desktop-help-drawer.png)
-- [Sign-in](evidence/desktop-sign-in.png)
-- [My Cases](evidence/desktop-my-cases.png)
-- [Customer case detail](evidence/desktop-customer-case.png)
+- [Conversational support drawer](evidence/desktop-help-drawer.png)
+- [Customer case](evidence/desktop-customer-case.png)
 - [Operations inbox](evidence/desktop-operations-inbox.png)
-- [Staff case detail](evidence/desktop-operations-case.png)
-- [Resolved customer detail](evidence/desktop-resolved-customer-case.png)
+- [Staff case](evidence/desktop-operations-case.png)
+- [Resolved customer case](evidence/desktop-resolved-customer-case.png)
 
-Mobile evidence uses a 390×844 viewport:
+Mobile evidence:
 
 - [Help Center](evidence/mobile-help-center.png)
-- [Support drawer](evidence/mobile-help-drawer.png)
-- [Sign-in](evidence/mobile-sign-in.png)
-- [Empty My Cases](evidence/mobile-empty-cases.png)
+- [Conversational support drawer](evidence/mobile-help-drawer.png)
+- [Empty customer cases](evidence/mobile-empty-cases.png)
 - [Controlled error](evidence/mobile-controlled-error.png)
 
-## Failures found and resolved
+## Known limits and disposition
 
-- The running local Auth container initially retained an old `localhost` redirect. Restarting it applied the committed `127.0.0.1` configuration, and the callback was hardened to redirect through validated `APP_ORIGIN` so PKCE cookies cannot cross origins.
-- Supabase invitation links deliver default short-lived fragment credentials. Invite acceptance now consumes them only in the browser, removes the fragment immediately, establishes the session, updates the password, and activates membership.
-- An information-request query ordered by a nonexistent column. It now uses the real `requested_at` column and is covered by the customer/staff browser workflow.
-- Generated database types were valid but not Prettier-stable. Generation now formats its own output and repeat generation is deterministic.
-- The web image originally served routes but returned the signal-derived nonzero exit on stop. Its PID 1 wrapper now forwards SIGTERM to Next.js, waits for exit, and returns code 0; the rebuilt image passed the live shutdown gate.
-- A sandboxed unit run received expected `listen EPERM`; the exact suite passed when rerun with localhost permission. No test or security gate was weakened.
+- Fixture gateways and fictional transaction data are deterministic verification infrastructure, not real integrations.
+- Clean-checkout CI and required review remain pending because no commit, push, PR update, or merge was authorized in this task.
+- Production still requires real provider selection, secret/configuration setup, deployment evidence, and operational review. Those are intentionally outside this local Phase 2 implementation.
+- The host shell is Node 24.13.1; images and CI use the repository-pinned Node 24.18.0/npm 11.8.0.
 
-## Critical/High defect review
+Recurring cost change: **$0 observed**. No hosted service, paid API, production integration, or production user was created.
 
-Authentication/session boundaries, tenant/ownership authorization, service-role isolation, RLS/grants, optimistic concurrency, idempotency, audit atomicity/immutability, rate limiting, sensitive logging, API trust boundaries, browser token handling, and runtime shutdown were reviewed directly. The defects above were fixed and their affected gates rerun.
-
-No unresolved Critical or High code defect was found locally.
-
-## Unresolved risks
-
-- Clean-checkout GitHub Actions and required review have not run because no commit, push, or pull request is authorized yet. The disposition must remain local PASS / CI pending.
-- The host shell is Node 24.13.1. Exact Node 24.18.0 is verified in the final digest-pinned images and is configured in CI; maintainers should use `.nvmrc`/`.node-version` for host parity.
-- Production Supabase must be configured with the deployed canonical origin, approved Auth redirects, email delivery/template policy, SMTP, and secrets. Local Mailpit evidence is not production email evidence.
-- Phase 2 deliberately has no AI, refund authority/execution, order/provider integration, background jobs, notification provider, live chat, or deployment evidence.
-
-## Cost changes
-
-Recurring cost change: **$0 observed**. Verification used local Supabase, Mailpit, Playwright, and Docker Desktop. No hosted database, email provider, deployment, paid API, external integration, or production user was created.
-
-## Disposition
-
-**LOCAL PASS — CI AND REVIEW PENDING.** All required local functional, security, accessibility, database, cross-browser, build, and live Docker gates pass with no unresolved Critical or High code defect. Phase 2 is not complete until the authorized commit is pushed, clean-checkout CI passes, required review is complete, and the completion report is updated with that external evidence.
+Disposition: **LOCAL PASS, EXTERNAL CI/REVIEW PENDING.** No unresolved Critical or High code defect was found in the implemented local scope. The report must be updated with external CI/review evidence when available.

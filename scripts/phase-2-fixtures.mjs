@@ -1,15 +1,18 @@
 import { spawnSync } from 'node:child_process';
 
 import { createClient } from '@supabase/supabase-js';
-import { PASSWORD_POLICY_MESSAGE, passwordMeetsPolicy } from '@aso/config/password-policy';
+import { isLocalSupabaseUrl } from '@aso/config/fixture-password';
 
 import { dockerCommand } from './docker-command.mjs';
+import { resolveFixturePasswordFromEnvironment } from './local-fixture-password.mjs';
 
-const fixturePassword = process.env['PHASE2_FIXTURE_PASSWORD'];
-if (fixturePassword === undefined || !passwordMeetsPolicy(fixturePassword)) {
-  process.stderr.write(`PHASE2_FIXTURE_PASSWORD: ${PASSWORD_POLICY_MESSAGE}\n`);
+const passwordResolution = resolveFixturePasswordFromEnvironment();
+if (!passwordResolution.success) {
+  process.stderr.write(`${passwordResolution.message}\n`);
   process.exit(1);
 }
+const fixturePassword = passwordResolution.password;
+process.env['PHASE2_FIXTURE_PASSWORD'] = fixturePassword;
 
 const status = spawnSync('supabase', ['status', '-o', 'env'], {
   encoding: 'utf8',
@@ -30,7 +33,7 @@ const statusValues = new Map(
 );
 const apiUrl = statusValues.get('API_URL');
 const serviceRoleKey = statusValues.get('SERVICE_ROLE_KEY');
-if (apiUrl === undefined || serviceRoleKey === undefined) {
+if (apiUrl === undefined || serviceRoleKey === undefined || !isLocalSupabaseUrl(apiUrl)) {
   process.stderr.write('Local Supabase did not provide the required fixture endpoints.\n');
   process.exit(1);
 }
@@ -100,6 +103,15 @@ const clearPhaseData = spawnSync(
   {
     encoding: 'utf8',
     input: `truncate table
+      pgboss.job,
+      public.controlled_action_executions,
+      public.approval_events,
+      public.refund_proposals,
+      public.commerce_transaction_fixtures,
+      public.agent_recommendations,
+      public.agent_runs,
+      public.conversation_messages,
+      public.support_conversations,
       public.audit_events,
       public.command_keys,
       public.rate_limit_records,
@@ -181,6 +193,22 @@ insert into public.customer_accounts (id, tenant_id, user_id, display_name, refe
   ('30000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '${uuid('customerB')}', 'Casey Customer', 'NS-CUST-002'),
   ('30000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000001', '${uuid('recoveryCustomer')}', 'Riley Recovery', 'NS-CUST-003'),
   ('30000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', '${uuid('harborCustomer')}', 'Harper Customer', 'HR-CUST-001');
+
+-- Fictional commerce snapshots used only by the local/test fixture action provider.
+insert into public.commerce_transaction_fixtures (
+  id,
+  tenant_id,
+  customer_account_id,
+  reference_code,
+  status,
+  currency,
+  captured_amount_minor,
+  refundable_balance_minor,
+  captured_at
+) values
+  ('31000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'TXN-NS-1001', 'CAPTURED', 'USD', 12999, 12999, clock_timestamp() - interval '5 days'),
+  ('31000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', 'TXN-NS-2001', 'CAPTURED', 'USD', 7500, 7500, clock_timestamp() - interval '3 days'),
+  ('31000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000003', 'TXN-HR-1001', 'CAPTURED', 'GBP', 4500, 4500, clock_timestamp() - interval '2 days');
 commit;
 `;
 

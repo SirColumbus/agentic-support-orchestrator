@@ -15,7 +15,7 @@ test('mobile help, authentication, and empty customer cases remain usable', asyn
   await attachScreenshot(page, testInfo, 'mobile-help-center');
 
   await page.getByRole('button', { name: 'Open support panel' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Get help from Northstar Support' });
+  const drawer = page.getByRole('dialog', { name: 'Northstar Support' });
   await expect(drawer).toBeVisible();
   const drawerBox = await drawer.boundingBox();
   expect(drawerBox).not.toBeNull();

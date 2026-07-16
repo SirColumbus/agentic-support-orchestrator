@@ -26,19 +26,19 @@ npx playwright install chromium firefox webkit
 
 ## Environment variables
 
-| Variable                                   | Exposure            | Purpose                                                                                                                                                                                |
-| ------------------------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`, `NEXT_PUBLIC_APP_ENV`           | Server/public label | Must describe the same environment.                                                                                                                                                    |
-| `APP_ORIGIN`                               | Server              | Canonical origin used by redirects and write-origin enforcement.                                                                                                                       |
-| `APP_VERSION`, `APP_REVISION`              | Server              | Safe build metadata returned by health routes.                                                                                                                                         |
-| `LOG_LEVEL`                                | Server              | Structured-log level; sensitive values remain redacted.                                                                                                                                |
-| `NEXT_PUBLIC_SUPABASE_URL`                 | Browser-safe        | Supabase project/API URL.                                                                                                                                                              |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`            | Browser-safe        | Publishable/anon key; authorization still depends on RLS.                                                                                                                              |
-| `SUPABASE_SERVICE_ROLE_KEY`                | Server secret       | Narrowly used by membership invitation administration. Never expose it to browser modules or ordinary case paths.                                                                      |
-| `HOSTNAME`, `PORT`                         | Web server          | Web bind address and port.                                                                                                                                                             |
-| `WORKER_HEALTH_HOST`, `WORKER_HEALTH_PORT` | Worker              | Internal health-server bind address and port.                                                                                                                                          |
-| `WORKER_SHUTDOWN_TIMEOUT_MS`               | Worker              | Graceful shutdown deadline.                                                                                                                                                            |
-| `PHASE2_FIXTURE_PASSWORD`                  | Test process only   | Disposable local/CI identity password; must be 8+ characters with an uppercase letter, number, and special character; keep it random, unprinted, uncommitted, and remove it after use. |
+| Variable                                   | Exposure            | Purpose                                                                                                                                              |
+| ------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`, `NEXT_PUBLIC_APP_ENV`           | Server/public label | Must describe the same environment.                                                                                                                  |
+| `APP_ORIGIN`                               | Server              | Canonical origin used by redirects and write-origin enforcement.                                                                                     |
+| `APP_VERSION`, `APP_REVISION`              | Server              | Safe build metadata returned by health routes.                                                                                                       |
+| `LOG_LEVEL`                                | Server              | Structured-log level; sensitive values remain redacted.                                                                                              |
+| `NEXT_PUBLIC_SUPABASE_URL`                 | Browser-safe        | Supabase project/API URL.                                                                                                                            |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`            | Browser-safe        | Publishable/anon key; authorization still depends on RLS.                                                                                            |
+| `SUPABASE_SERVICE_ROLE_KEY`                | Server secret       | Narrowly used by membership invitation administration. Never expose it to browser modules or ordinary case paths.                                    |
+| `HOSTNAME`, `PORT`                         | Web server          | Web bind address and port.                                                                                                                           |
+| `WORKER_HEALTH_HOST`, `WORKER_HEALTH_PORT` | Worker              | Internal health-server bind address and port.                                                                                                        |
+| `WORKER_SHUTDOWN_TIMEOUT_MS`               | Worker              | Graceful shutdown deadline.                                                                                                                          |
+| `PHASE2_FIXTURE_PASSWORD`                  | Local/CI secret     | Persistent ignored local fixture password, or disposable CI password. Configure locally with `npm run fixtures:configure`; never commit or print it. |
 
 For local development, `npm run dev:web` reads `.env.local`. If the three Supabase values are absent, it obtains the local URL and keys from the running CLI without printing them.
 
@@ -75,11 +75,13 @@ Schema and policy changes are committed as immutable SQL migrations. Phase 2 mig
 
 ## Fictional local fixtures
 
-Fixtures create disposable `@fixtures.example.test` users only. Generate one process-only password and run fixture/security commands in the same process without printing it:
+Fixtures create disposable `@fixtures.example.test` users only. Configure one private local password interactively; the command stores it with owner-only permissions in ignored `.env.local` and immediately reseeds the local identities with that same value:
 
 ```bash
-node -e 'const {randomBytes}=require("node:crypto");const {spawnSync}=require("node:child_process");const password=`Aa1!${randomBytes(32).toString("base64url")}`;const env={...process.env,PHASE2_FIXTURE_PASSWORD:password};for(const script of ["fixtures:phase2","test:security"]){const result=spawnSync("npm",["run",script],{env,stdio:"inherit"});if(result.status!==0)process.exit(result.status??1)}'
+npm run fixtures:configure
 ```
+
+Subsequent local fixture, security, and browser commands reuse `.env.local`. They fail closed if the file is missing or a shell value attempts to rotate the password. CI remains able to inject a disposable runtime-only password when `CI=true`.
 
 The deterministic identities cover two tenants, two Northstar workflow customers, a dedicated Northstar recovery customer, a Harbor customer, two Northstar agents, an approver, an administrator, and an inactive agent. They are local/CI evidence—not production users or external integrations. Rerunning `fixtures:phase2` deletes and recreates only fixture-domain Auth users and Phase 2 fixture rows.
 
@@ -140,7 +142,8 @@ npm run db:types
 # Confirm regeneration made no diff:
 git diff --exit-code -- apps/web/src/types/database.generated.ts
 
-# Seed and test with one runtime-only password as shown above.
+# Configure once locally, then all commands reuse the ignored password.
+npm run fixtures:configure
 npm run fixtures:phase2
 npm run test:security
 npm run test:e2e

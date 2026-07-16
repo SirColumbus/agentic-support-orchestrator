@@ -6,12 +6,14 @@ interface OperationsShellProperties {
   readonly children: ReactNode;
   readonly tenantName: string;
   readonly tenantSlug: string;
+  readonly workspace?: 'approvals' | 'operations';
 }
 
 export const OperationsShell = ({
   children,
   tenantName,
   tenantSlug,
+  workspace = 'operations',
 }: OperationsShellProperties) => (
   <div className="operations-app">
     <aside className="operations-sidebar">
@@ -22,9 +24,15 @@ export const OperationsShell = ({
       <div>
         <p className="sidebar-label">Operations</p>
         <nav aria-label="Operations navigation">
-          <a aria-current="page" href={`/${tenantSlug}/operations`}>
-            Case inbox
-          </a>
+          {workspace === 'operations' ? (
+            <a aria-current="page" href={`/${tenantSlug}/operations`}>
+              Case inbox
+            </a>
+          ) : (
+            <a aria-current="page" href={`/${tenantSlug}/approvals`}>
+              Refund approvals
+            </a>
+          )}
         </nav>
       </div>
       <div className="sidebar-footer">
@@ -35,8 +43,12 @@ export const OperationsShell = ({
     <div className="operations-content">
       <header className="operations-topbar">
         <div>
-          <strong>Support operations</strong>
-          <span>Manual triage · AI disabled</span>
+          <strong>{workspace === 'operations' ? 'Support operations' : 'Action governance'}</strong>
+          <span>
+            {workspace === 'operations'
+              ? 'Human review with advisory evidence'
+              : 'Independent approval · fixture provider'}
+          </span>
         </div>
       </header>
       {children}

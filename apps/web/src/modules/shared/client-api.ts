@@ -38,3 +38,13 @@ export const apiWrite = async <T>(
   }
   return responseBody.data;
 };
+
+export const apiRead = async <T>(path: string): Promise<T> => {
+  const response = await fetch(path, { cache: 'no-store', method: 'GET' });
+  const responseBody = (await response.json()) as ApiSuccessBody<T> | ApiErrorBody;
+  if (!response.ok || !responseBody.success) {
+    const error = responseBody as ApiErrorBody;
+    throw new ClientApiError(error.error.code, error.error.message, response.status);
+  }
+  return responseBody.data;
+};

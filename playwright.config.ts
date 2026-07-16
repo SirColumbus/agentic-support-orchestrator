@@ -39,13 +39,24 @@ export default defineConfig({
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
   },
-  webServer: {
-    command: 'npm run dev:web',
-    reuseExistingServer: process.env['CI'] !== 'true',
-    stderr: 'pipe',
-    stdout: 'pipe',
-    timeout: 120_000,
-    url: 'http://127.0.0.1:3000/api/health/ready',
-  },
+  webServer: [
+    {
+      command: 'NEXT_PUBLIC_SUPPORT_AGENT_MODE=fixture npm run dev:web',
+      reuseExistingServer: process.env['CI'] !== 'true',
+      stderr: 'pipe',
+      stdout: 'pipe',
+      timeout: 120_000,
+      url: 'http://127.0.0.1:3000/api/health/ready',
+    },
+    {
+      command:
+        'WORKER_JOB_MODE=enabled SUPPORT_AGENT_MODE=fixture COMMERCE_PROVIDER_MODE=fixture npm run dev:worker',
+      reuseExistingServer: process.env['CI'] !== 'true',
+      stderr: 'pipe',
+      stdout: 'pipe',
+      timeout: 120_000,
+      url: 'http://127.0.0.1:8081/health/ready',
+    },
+  ],
   workers: 1,
 });

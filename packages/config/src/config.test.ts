@@ -33,6 +33,7 @@ describe('environment configuration', () => {
     expect(web).toEqual({
       public: {
         appEnvironment: 'test',
+        supportAgentMode: 'disabled',
         supabaseAnonKey: 'test-anon-key-with-safe-length',
         supabaseUrl: 'http://127.0.0.1:54321',
       },
@@ -100,10 +101,54 @@ describe('environment configuration', () => {
 
     expect(publicConfig).toEqual({
       appEnvironment: 'test',
+      supportAgentMode: 'disabled',
       supabaseAnonKey: 'test-anon-key-with-safe-length',
       supabaseUrl: 'http://127.0.0.1:54321',
     });
-    expect(Object.keys(publicConfig)).toEqual(['appEnvironment', 'supabaseAnonKey', 'supabaseUrl']);
+    expect(Object.keys(publicConfig)).toEqual([
+      'appEnvironment',
+      'supportAgentMode',
+      'supabaseAnonKey',
+      'supabaseUrl',
+    ]);
     expect(JSON.stringify(publicConfig)).not.toContain('should-not-be-readable');
+  });
+
+  it('requires explicit server-only providers and a database for job processing', () => {
+    expect(() =>
+      parseWorkerConfig({
+        ...sharedEnvironment,
+        WORKER_JOB_MODE: 'enabled',
+      }),
+    ).toThrow('DATABASE_URL is required');
+
+    const enabled = parseWorkerConfig({
+      ...sharedEnvironment,
+      COMMERCE_PROVIDER_MODE: 'fixture',
+      DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+      SUPPORT_AGENT_MODE: 'fixture',
+      WORKER_JOB_MODE: 'enabled',
+    });
+    expect(enabled.workerJobMode).toBe('enabled');
+    expect(enabled.supportAgentMode).toBe('fixture');
+    expect(enabled.commerceProviderMode).toBe('fixture');
+  });
+
+  it('rejects fixture providers outside local and test', () => {
+    expect(() =>
+      parseWorkerConfig({
+        ...sharedEnvironment,
+        APP_ENV: 'production',
+        COMMERCE_PROVIDER_MODE: 'fixture',
+      }),
+    ).toThrow('Fixture providers are allowed only');
+    expect(() =>
+      parsePublicConfig({
+        NEXT_PUBLIC_APP_ENV: 'production',
+        NEXT_PUBLIC_SUPPORT_AGENT_MODE: 'fixture',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'test-anon-key-with-safe-length',
+        NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
+      }),
+    ).toThrow('Fixture support agent mode is allowed only');
   });
 });

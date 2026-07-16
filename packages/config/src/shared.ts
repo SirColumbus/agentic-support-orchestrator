@@ -22,10 +22,16 @@ export interface ProcessEnvironment {
   readonly HOSTNAME?: string | undefined;
   readonly LOG_LEVEL?: string | undefined;
   readonly NEXT_PUBLIC_APP_ENV?: string | undefined;
+  readonly NEXT_PUBLIC_SUPPORT_AGENT_MODE?: string | undefined;
   readonly NEXT_PUBLIC_SUPABASE_ANON_KEY?: string | undefined;
   readonly NEXT_PUBLIC_SUPABASE_URL?: string | undefined;
   readonly PORT?: string | undefined;
   readonly SUPABASE_SERVICE_ROLE_KEY?: string | undefined;
+  readonly COMMERCE_PROVIDER_MODE?: string | undefined;
+  readonly DATABASE_URL?: string | undefined;
+  readonly SUPPORT_AGENT_MODE?: string | undefined;
+  readonly SUPPORT_AGENT_TIMEOUT_MS?: string | undefined;
+  readonly WORKER_JOB_MODE?: string | undefined;
   readonly WORKER_HEALTH_HOST?: string | undefined;
   readonly WORKER_HEALTH_PORT?: string | undefined;
   readonly WORKER_SHUTDOWN_TIMEOUT_MS?: string | undefined;

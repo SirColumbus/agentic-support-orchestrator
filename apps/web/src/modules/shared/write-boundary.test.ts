@@ -5,7 +5,7 @@ vi.mock('server-only', () => ({}));
 
 import { csrfCookieName } from '../../lib/supabase/proxy';
 import { ApplicationError } from './application-error';
-import { assertTrustedWriteRequest } from './write-request-security';
+import { assertTrustedWriteRequest, isTrustedWriteOrigin } from './write-request-security';
 import { readJsonBody } from './write-route';
 
 const requestWith = ({
@@ -69,6 +69,36 @@ describe('write request boundaries', () => {
       assertTrustedWriteRequest(crossOriginRequest);
     }).toThrow(expect.objectContaining({ code: 'ORIGIN_REJECTED', status: 403 }));
   });
+
+  it.each([
+    ['http://localhost:3000', 'http://127.0.0.1:3000'],
+    ['http://127.0.0.1:3000', 'http://localhost:3000'],
+    ['http://[::1]:3000', 'http://localhost:3000'],
+  ])('accepts local loopback aliases %s and %s', (configuredOrigin, requestOrigin) => {
+    expect(
+      isTrustedWriteOrigin({
+        appEnvironment: 'local',
+        configuredOrigin,
+        requestOrigin,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['local', 'http://127.0.0.1:3000', null],
+    ['local', 'http://127.0.0.1:3000', 'not-an-origin'],
+    ['local', 'http://127.0.0.1:3000', 'http://localhost:3000/path'],
+    ['local', 'http://127.0.0.1:3000', 'http://localhost:3001'],
+    ['local', 'http://127.0.0.1:3000', 'https://localhost:3000'],
+    ['local', 'http://127.0.0.1:3000', 'http://attacker.example:3000'],
+    ['preview', 'http://127.0.0.1:3000', 'http://localhost:3000'],
+    ['production', 'http://127.0.0.1:3000', 'http://localhost:3000'],
+  ] as const)(
+    'rejects an untrusted %s origin %s -> %s',
+    (appEnvironment, configuredOrigin, requestOrigin) => {
+      expect(isTrustedWriteOrigin({ appEnvironment, configuredOrigin, requestOrigin })).toBe(false);
+    },
+  );
 
   it('rejects invalid JSON, non-JSON content, and oversized bodies safely', async () => {
     await expect(readJsonBody(requestWith({ body: '{' }))).rejects.toMatchObject({

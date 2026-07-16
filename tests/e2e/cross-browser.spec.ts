@@ -21,13 +21,23 @@ test('public help and client validation work across desktop browsers', async ({
   await expect(page.getByRole('link', { name: /Orders and delivery/u })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Open support panel' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Get help from Northstar Support' });
+  const dialog = page.getByRole('dialog', { name: 'Northstar Support' });
   await expect(dialog).toBeVisible();
-  await expect(page.getByPlaceholder('Ask a support question...')).toBeFocused();
+  const composer = page.getByLabel('Message Northstar Support');
+  await expect(composer).toBeFocused();
   await attachScreenshot(page, testInfo, 'desktop-help-drawer');
   await page.getByRole('button', { name: 'Start over' }).focus();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByPlaceholder('Ask a support question...')).toBeFocused();
+  await expect(composer).toBeFocused();
+  const signedOutQuestion = 'Please help me understand a fictional billing charge.';
+  await composer.fill(signedOutQuestion);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('Please sign in so I can save this conversation')).toBeVisible();
+  const signInLink = page.getByRole('link', { name: 'Sign in to continue' });
+  await expect(signInLink).toHaveAttribute('href', '/auth/sign-in?next=%2F%3Fsupport%3Dopen');
+  expect(await signInLink.getAttribute('href')).not.toContain(
+    encodeURIComponent(signedOutQuestion),
+  );
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Open support panel' })).toBeFocused();

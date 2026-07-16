@@ -11,16 +11,20 @@ interface AgentCaseActionsProperties {
   readonly assignedMembershipId: string | null;
   readonly caseId: string;
   readonly currentMembershipId: string;
+  readonly orderReference: string;
   readonly stateVersion: number;
   readonly status: string;
+  readonly workflowType: string;
 }
 
 export const AgentCaseActions = ({
   assignedMembershipId,
   caseId,
   currentMembershipId,
+  orderReference,
   stateVersion,
   status,
+  workflowType,
 }: AgentCaseActionsProperties) => {
   const idempotencyKeys = useIdempotencyKeys();
   const router = useRouter();
@@ -74,6 +78,22 @@ export const AgentCaseActions = ({
     await command(`/api/operations/cases/${caseId}/close`, {
       resolutionCode: readFormString(form, 'resolutionCode'),
       resolutionSummary: readFormString(form, 'resolutionSummary'),
+    });
+  };
+
+  const prepareRefund = async (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const amount = readFormString(form, 'amount');
+    if (!/^\d+(?:\.\d{1,2})?$/u.test(amount) || Number(amount) <= 0) {
+      setErrorMessage('Enter a positive amount with no more than two decimal places.');
+      return;
+    }
+    await command(`/api/operations/cases/${caseId}/refund-proposals`, {
+      amountMinor: Math.round(Number(amount) * 100),
+      currency: readFormString(form, 'currency'),
+      reasonCode: readFormString(form, 'reasonCode'),
+      transactionReference: readFormString(form, 'transactionReference'),
     });
   };
 
@@ -134,6 +154,60 @@ export const AgentCaseActions = ({
             </button>
           </form>
         </>
+      ) : null}
+      {isAssigned && status === 'IN_REVIEW' ? (
+        workflowType === 'REFUND' ? (
+          <form
+            className="stack-form action-card approval-card"
+            onSubmit={(event) => {
+              void prepareRefund(event);
+            }}
+          >
+            <h3>Prepare refund proposal</h3>
+            <p>
+              This fixture-provider proposal cannot execute until a different approver accepts it.
+            </p>
+            <label>
+              Transaction reference
+              <input
+                defaultValue={orderReference}
+                maxLength={100}
+                minLength={3}
+                name="transactionReference"
+                required
+              />
+            </label>
+            <div className="form-row">
+              <label>
+                Amount
+                <input inputMode="decimal" name="amount" placeholder="49.99" required />
+              </label>
+              <label>
+                Currency
+                <select defaultValue="USD" name="currency">
+                  <option value="USD">USD</option>
+                  <option value="GBP">GBP</option>
+                  <option value="NGN">NGN</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              Policy reason
+              <select name="reasonCode">
+                <option value="NOT_RECEIVED">Not received</option>
+                <option value="DUPLICATE_CHARGE">Duplicate charge</option>
+                <option value="DEFECTIVE_NOT_AS_DESCRIBED">Defective / not as described</option>
+                <option value="SERVICE_NOT_DELIVERED">Service not delivered</option>
+                <option value="CANCELLED_BEFORE_FULFILLMENT">Cancelled before fulfillment</option>
+                <option value="COURTESY">Courtesy</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </label>
+            <button className="button primary" disabled={isBusy} type="submit">
+              Send for independent approval
+            </button>
+          </form>
+        ) : null
       ) : null}
       {isAssigned && status === 'IN_REVIEW' ? (
         <form

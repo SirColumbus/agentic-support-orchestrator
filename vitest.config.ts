@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@aso/config/admin': fromRoot('./packages/config/src/admin.ts'),
+      '@aso/config/fixture-password': fromRoot('./packages/config/src/fixture-password.ts'),
       '@aso/config/password-policy': fromRoot('./packages/config/src/password-policy.ts'),
       '@aso/config/public': fromRoot('./packages/config/src/public.ts'),
       '@aso/config/web': fromRoot('./packages/config/src/web.ts'),

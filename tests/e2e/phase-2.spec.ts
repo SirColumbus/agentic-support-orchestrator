@@ -20,7 +20,7 @@ let staffMfaSecret = '';
 const customerEmail = 'northstar.customer.a@fixtures.example.test';
 const recoveryEmail = 'northstar.recovery@fixtures.example.test';
 const agentEmail = 'northstar.agent@fixtures.example.test';
-const caseSubject = 'Browser verified delivery case';
+const caseSubject = 'The customer explicitly requested a human support specialist.';
 const internalNote = 'Internal browser verification note that customers must never see.';
 const customerVisibleMessage = 'Support completed the browser-based manual review.';
 
@@ -180,27 +180,19 @@ test('customer creates a case and write boundaries return controlled errors', as
   await expect(page).toHaveURL(/\/\?support=open$/u);
   const browserErrors = monitorBrowserErrors(page);
 
-  await expect(page.getByRole('dialog', { name: 'Tell us what happened' })).toBeVisible();
-  await page.getByLabel('What do you need help with?').fill('short');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.locator('.form-alert')).toContainText('at least 10 characters');
-
+  await expect(page.getByRole('dialog', { name: 'Northstar Support' })).toBeVisible();
   await page
-    .getByLabel('What do you need help with?')
-    .fill('My order tracking stopped updating four business days ago.');
-  await page.getByLabel('Best matching category').selectOption('DELIVERY_OR_ORDER_ISSUE');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('Subject').fill(caseSubject);
-  await page.getByLabel('Order or transaction reference').fill('BROWSER-ORDER-1001');
-  await page
-    .getByLabel('Anything else we should know?')
-    .fill('The carrier page still shows the same fictional depot scan.');
-  await page.getByRole('button', { name: 'Review case' }).click();
-  await page.getByRole('button', { name: 'Submit case' }).click();
-  await expect(page.getByText('Case created')).toBeVisible();
-  await page.getByRole('link', { name: 'View case' }).click();
+    .getByLabel('Message Northstar Support')
+    .fill(
+      'My order reference BROWSER-ORDER-1001 stopped updating. I need a human support specialist.',
+    );
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const trackableCase = page.getByRole('link').filter({ hasText: 'Trackable case' });
+  await expect(trackableCase).toBeVisible({ timeout: 20_000 });
+  await trackableCase.click();
   await expect(page.locator('.status-pill')).toHaveText('Submitted');
-  await expect(page.getByText('Manual triage · AI disabled')).toBeVisible();
+  await expect(page.getByText('unclassified · fixture agent')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: caseSubject })).toBeVisible();
   customerCaseUrl = page.url();
   await attachScreenshot(page, testInfo, 'desktop-customer-case');
 
@@ -212,6 +204,18 @@ test('customer creates a case and write boundaries return controlled errors', as
   const csrfCookie = (await page.context().cookies()).find((cookie) => cookie.name === 'aso-csrf');
   expect(csrfCookie).toBeDefined();
   const request = page.context().request;
+  const localAlias = await request.post('/api/cases', {
+    data: {},
+    headers: {
+      origin: 'http://localhost:3000',
+      'x-csrf-token': csrfCookie?.value ?? '',
+    },
+  });
+  expect(localAlias.status()).toBe(422);
+  await expect(localAlias.json()).resolves.toMatchObject({
+    error: { code: 'VALIDATION_FAILED' },
+  });
+
   const crossOrigin = await request.post('/api/cases', {
     data: {},
     headers: { origin: 'https://attacker.example', 'x-csrf-token': csrfCookie?.value ?? '' },

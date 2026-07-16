@@ -3,15 +3,12 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 import { createClient } from '@supabase/supabase-js';
-import { PASSWORD_POLICY_MESSAGE, passwordMeetsPolicy } from '@aso/config/password-policy';
+import { isLocalSupabaseUrl } from '@aso/config/fixture-password';
 
 import { dockerCommand } from './docker-command.mjs';
+import { requireFixturePassword } from './local-fixture-password.mjs';
 
-const password = process.env['PHASE2_FIXTURE_PASSWORD'];
-assert.ok(
-  password !== undefined && passwordMeetsPolicy(password),
-  `PHASE2_FIXTURE_PASSWORD: ${PASSWORD_POLICY_MESSAGE}`,
-);
+const password = requireFixturePassword();
 
 const status = spawnSync('supabase', ['status', '-o', 'env'], {
   encoding: 'utf8',
@@ -29,7 +26,13 @@ const values = new Map(
 const apiUrl = values.get('API_URL');
 const anonKey = values.get('ANON_KEY');
 const serviceRoleKey = values.get('SERVICE_ROLE_KEY');
-assert.ok(apiUrl !== undefined && anonKey !== undefined && serviceRoleKey !== undefined);
+assert.ok(
+  apiUrl !== undefined &&
+    anonKey !== undefined &&
+    serviceRoleKey !== undefined &&
+    isLocalSupabaseUrl(apiUrl),
+  'Security fixtures require the loopback local Supabase stack.',
+);
 
 const createUserClient = async (email) => {
   const client = createClient(apiUrl, anonKey, {
@@ -103,10 +106,47 @@ const runSql = (sql, expectSuccess = true) => {
     result.status === 0,
     expectSuccess,
     expectSuccess
-      ? 'Privileged local verification SQL failed.'
+      ? `Privileged local verification SQL failed: ${result.stderr.trim()}`
       : 'Invalid SQL unexpectedly passed.',
   );
   return result.stdout.trim();
+};
+
+const runJsonSql = (sql) => {
+  const output = runSql(sql).split(/\r?\n/u).at(-1);
+  assert.ok(output !== undefined);
+  return JSON.parse(output);
+};
+
+const completeFixtureAgentRun = (runId) => {
+  const taken = runJsonSql(`
+    set role aso_worker;
+    select private.worker_take_agent_run('${runId}'::uuid);
+  `);
+  assert.equal(taken.runId, runId);
+  return runJsonSql(`
+    set role aso_worker;
+    select private.worker_complete_agent_run(
+      '${runId}'::uuid,
+      ${'$result$'}${JSON.stringify({
+        customerReply:
+          'I created a case for a specialist to review. Any refund still requires independent approval.',
+        entityKind: 'TRANSACTION',
+        entityReference: 'TXN-NS-1001',
+        escalationReason: 'CONSEQUENTIAL_ACTION',
+        intent: 'REFUND_REQUEST',
+        intentConfidence: 'HIGH',
+        requiresCase: true,
+        requiresHuman: true,
+        safeRationale: 'The request requires policy review and independent human approval.',
+        suggestedNextStep: 'REVIEW_REFUND',
+        summary: 'The customer requested a refund for fictional transaction TXN-NS-1001.',
+        uncertainty: 'LOW',
+      })}${'$result$'}::jsonb,
+      'FIXTURE'::public.agent_provider_mode,
+      'fixture-support-agent-v1'
+    );
+  `);
 };
 
 const customerA = await createUserClient('northstar.customer.a@fixtures.example.test');
@@ -540,6 +580,317 @@ await elevateToAal2(approver, 'approver');
 const { data: approverCases } = await approver.from('support_cases').select('id');
 assert.equal(approverCases.length, 0, 'Approver must not inherit unrelated agent access.');
 
+const supportConversationId = randomUUID();
+const supportMessageKey = randomUUID();
+const supportMessage = await rpc(customerA, 'app_send_support_message', {
+  p_body: 'Please refund transaction reference TXN-NS-1001.',
+  p_conversation_id: supportConversationId,
+  p_idempotency_key: supportMessageKey,
+  p_start_new: true,
+  p_tenant_slug: 'northstar',
+  p_topic: 'REFUND_REQUEST',
+  p_topic_provided: true,
+});
+const duplicateSupportMessage = await rpc(customerA, 'app_send_support_message', {
+  p_body: 'Please refund transaction reference TXN-NS-1001.',
+  p_conversation_id: supportConversationId,
+  p_idempotency_key: supportMessageKey,
+  p_start_new: true,
+  p_tenant_slug: 'northstar',
+  p_topic: 'REFUND_REQUEST',
+  p_topic_provided: true,
+});
+assert.deepEqual(
+  duplicateSupportMessage,
+  supportMessage,
+  'Duplicate support messages must return the original run.',
+);
+assert.equal(
+  runSql(
+    `select count(*) from public.conversation_messages where conversation_id = '${supportConversationId}';`,
+  ),
+  '2',
+  'Duplicate support messages must not duplicate the customer or progress records.',
+);
+
+for (const isolatedClient of [customerB, harborCustomer, administrator, approver]) {
+  const { data, error } = await isolatedClient
+    .from('support_conversations')
+    .select('id')
+    .eq('id', supportConversationId);
+  assert.equal(error, null);
+  assert.equal(data.length, 0, 'Conversation access must remain owner/role/state scoped.');
+}
+
+runSql(`set role aso_worker; select count(*) from public.support_cases;`, false);
+const directConversationInsert = await customerA.from('support_conversations').insert({
+  customer_account_id: '30000000-0000-4000-8000-000000000001',
+  customer_user_id: (await customerA.auth.getUser()).data.user.id,
+  tenant_id: '10000000-0000-4000-8000-000000000001',
+});
+assert.notEqual(
+  directConversationInsert.error,
+  null,
+  'Authenticated users must not write conversation tables directly.',
+);
+
+runJsonSql(`set role aso_worker; select private.worker_take_agent_run('${supportMessage.runId}');`);
+runSql(
+  `set role aso_worker;
+   select private.worker_complete_agent_run(
+     '${supportMessage.runId}',
+     '{"customerReply":"unvalidated"}'::jsonb,
+     'FIXTURE',
+     'fixture-invalid'
+   );`,
+  false,
+);
+const completedSupport = runJsonSql(`
+  set role aso_worker;
+  select private.worker_complete_agent_run(
+    '${supportMessage.runId}'::uuid,
+    ${'$result$'}${JSON.stringify({
+      customerReply:
+        'I created a case for a specialist to review. Any refund still requires independent approval.',
+      entityKind: 'TRANSACTION',
+      entityReference: 'TXN-NS-1001',
+      escalationReason: 'CONSEQUENTIAL_ACTION',
+      intent: 'REFUND_REQUEST',
+      intentConfidence: 'HIGH',
+      requiresCase: true,
+      requiresHuman: true,
+      safeRationale: 'The request requires policy review and independent human approval.',
+      suggestedNextStep: 'REVIEW_REFUND',
+      summary: 'The customer requested a refund for fictional transaction TXN-NS-1001.',
+      uncertainty: 'LOW',
+    })}${'$result$'}::jsonb,
+    'FIXTURE'::public.agent_provider_mode,
+    'fixture-support-agent-v1'
+  );
+`);
+assert.equal(completedSupport.conversationId, supportConversationId);
+assert.ok(typeof completedSupport.caseId === 'string');
+
+const { data: customerConversationCase, error: customerConversationCaseError } = await customerA
+  .from('support_cases')
+  .select('id, state_version, status, workflow_type')
+  .eq('id', completedSupport.caseId)
+  .single();
+assert.equal(customerConversationCaseError, null);
+assert.deepEqual(customerConversationCase, {
+  id: completedSupport.caseId,
+  state_version: 1,
+  status: 'SUBMITTED',
+  workflow_type: 'REFUND',
+});
+const conversationalClaim = await rpc(agent, 'app_claim_case', {
+  p_case_id: completedSupport.caseId,
+  p_expected_state_version: 1,
+  p_idempotency_key: randomUUID(),
+});
+const preparedProposal = await rpc(agent, 'app_prepare_refund_proposal', {
+  p_amount_minor: 5000,
+  p_case_id: completedSupport.caseId,
+  p_currency: 'USD',
+  p_expected_state_version: conversationalClaim.stateVersion,
+  p_idempotency_key: randomUUID(),
+  p_reason_code: 'NOT_RECEIVED',
+  p_transaction_reference: 'TXN-NS-1001',
+});
+
+assert.equal(
+  runSql(
+    `select count(*) from public.controlled_action_executions where proposal_id = '${preparedProposal.proposalId}';`,
+  ),
+  '0',
+  'A proposal must not create an execution before approval.',
+);
+assert.equal(
+  runSql(`select count(*) from pgboss.job where name = 'controlled-action';`),
+  '0',
+  'A proposal must not enqueue a controlled action before approval.',
+);
+const { data: pendingApproverCases } = await approver
+  .from('support_cases')
+  .select('id')
+  .eq('id', completedSupport.caseId);
+assert.equal(pendingApproverCases.length, 1, 'AAL2 approver may see only a pending proposal case.');
+const { data: pendingApproverConversation } = await approver
+  .from('support_conversations')
+  .select('id')
+  .eq('id', supportConversationId);
+assert.equal(
+  pendingApproverConversation.length,
+  1,
+  'AAL2 approver may review the pending proposal conversation.',
+);
+const { data: adminPendingConversation } = await administrator
+  .from('support_conversations')
+  .select('id')
+  .eq('id', supportConversationId);
+assert.equal(
+  adminPendingConversation.length,
+  0,
+  'Administrator must not inherit proposal evidence.',
+);
+
+runSql(`
+  insert into public.tenant_memberships (
+    id, tenant_id, user_id, role, status, activated_at
+  )
+  select
+    '20000000-0000-4000-8000-00000000000a',
+    membership.tenant_id,
+    membership.user_id,
+    'approver',
+    'ACTIVE',
+    clock_timestamp()
+  from public.tenant_memberships as membership
+  where membership.id = '20000000-0000-4000-8000-000000000004';
+`);
+const samePersonApproval = await agent.rpc('app_decide_refund_proposal', {
+  p_decision: 'APPROVE',
+  p_idempotency_key: randomUUID(),
+  p_proposal_id: preparedProposal.proposalId,
+  p_rationale: 'This must fail because the proposer and approver are the same person.',
+});
+assert.equal(
+  samePersonApproval.error?.code,
+  'PT403',
+  'The proposal creator must never approve the same proposal.',
+);
+
+const approvalKey = randomUUID();
+const approvedProposal = await rpc(approver, 'app_decide_refund_proposal', {
+  p_decision: 'APPROVE',
+  p_idempotency_key: approvalKey,
+  p_proposal_id: preparedProposal.proposalId,
+  p_rationale: 'The fictional snapshot and policy evidence support this controlled test action.',
+});
+const duplicateApproval = await rpc(approver, 'app_decide_refund_proposal', {
+  p_decision: 'APPROVE',
+  p_idempotency_key: approvalKey,
+  p_proposal_id: preparedProposal.proposalId,
+  p_rationale: 'The fictional snapshot and policy evidence support this controlled test action.',
+});
+assert.deepEqual(duplicateApproval, approvedProposal, 'Approval retry must be idempotent.');
+assert.equal(
+  runSql(
+    `select count(*) from public.approval_events where proposal_id = '${preparedProposal.proposalId}';`,
+  ),
+  '1',
+);
+assert.equal(
+  runSql(
+    `select count(*) from public.controlled_action_executions where proposal_id = '${preparedProposal.proposalId}';`,
+  ),
+  '1',
+);
+assert.equal(
+  runSql(
+    `select count(*) from pgboss.job where name = 'controlled-action' and id = '${approvedProposal.executionId}';`,
+  ),
+  '1',
+  'Approval retry must enqueue exactly one action job.',
+);
+
+const actionSnapshot = runJsonSql(`
+  set role aso_worker;
+  select private.worker_take_action_execution('${approvedProposal.executionId}');
+`);
+assert.deepEqual(
+  {
+    amountMinor: actionSnapshot.amountMinor,
+    currency: actionSnapshot.currency,
+    transactionReference: actionSnapshot.transactionReference,
+  },
+  { amountMinor: 5000, currency: 'USD', transactionReference: 'TXN-NS-1001' },
+  'The worker must receive the exact approved immutable snapshot.',
+);
+const completedAction = runJsonSql(`
+  set role aso_worker;
+  select private.worker_complete_action_execution(
+    '${approvedProposal.executionId}',
+    'FIXTURE-REFUND-SECURITY-1'
+  );
+`);
+const duplicateActionCompletion = runJsonSql(`
+  set role aso_worker;
+  select private.worker_complete_action_execution(
+    '${approvedProposal.executionId}',
+    'FIXTURE-REFUND-DUPLICATE'
+  );
+`);
+assert.equal(completedAction.resultReference, 'FIXTURE-REFUND-SECURITY-1');
+assert.equal(
+  duplicateActionCompletion.resultReference,
+  completedAction.resultReference,
+  'Duplicate worker completion must preserve the original provider result.',
+);
+assert.equal(
+  runSql(
+    `select refundable_balance_minor from public.commerce_transaction_fixtures where id = '31000000-0000-4000-8000-000000000001';`,
+  ),
+  '7999',
+  'Exactly-once execution must decrement the fixture balance once.',
+);
+const closedConversationWrite = await customerA.rpc('app_send_support_message', {
+  p_body: 'This resolved conversation must not be reopened implicitly.',
+  p_conversation_id: supportConversationId,
+  p_idempotency_key: randomUUID(),
+  p_start_new: false,
+  p_tenant_slug: 'northstar',
+  p_topic: 'OTHER',
+  p_topic_provided: false,
+});
+assert.equal(closedConversationWrite.error?.code, 'PT409');
+
+const rejectedConversationId = randomUUID();
+const rejectedMessage = await rpc(customerA, 'app_send_support_message', {
+  p_body: 'Refund transaction reference TXN-NS-1001 for another fictional review.',
+  p_conversation_id: rejectedConversationId,
+  p_idempotency_key: randomUUID(),
+  p_start_new: true,
+  p_tenant_slug: 'northstar',
+  p_topic: 'REFUND_REQUEST',
+  p_topic_provided: true,
+});
+const rejectedSupport = completeFixtureAgentRun(rejectedMessage.runId);
+const rejectedClaim = await rpc(agent, 'app_claim_case', {
+  p_case_id: rejectedSupport.caseId,
+  p_expected_state_version: 1,
+  p_idempotency_key: randomUUID(),
+});
+const rejectedProposal = await rpc(agent, 'app_prepare_refund_proposal', {
+  p_amount_minor: 1000,
+  p_case_id: rejectedSupport.caseId,
+  p_currency: 'USD',
+  p_expected_state_version: rejectedClaim.stateVersion,
+  p_idempotency_key: randomUUID(),
+  p_reason_code: 'OTHER',
+  p_transaction_reference: 'TXN-NS-1001',
+});
+await rpc(approver, 'app_decide_refund_proposal', {
+  p_decision: 'REJECT',
+  p_idempotency_key: randomUUID(),
+  p_proposal_id: rejectedProposal.proposalId,
+  p_rationale: 'The fictional evidence does not meet the test policy for approval.',
+});
+assert.equal(
+  runSql(
+    `select count(*) from public.controlled_action_executions where proposal_id = '${rejectedProposal.proposalId}';`,
+  ),
+  '0',
+  'Rejection must never create an execution.',
+);
+assert.equal(
+  runSql(
+    `select refundable_balance_minor from public.commerce_transaction_fixtures where id = '31000000-0000-4000-8000-000000000001';`,
+  ),
+  '7999',
+  'Rejection must not mutate the fixture transaction.',
+);
+
 const inactive = await createUserClient('northstar.inactive@fixtures.example.test');
 const { data: inactiveTenants } = await inactive.from('tenants').select('id');
 assert.equal(inactiveTenants.length, 0, 'Inactive membership must grant no tenant access.');
@@ -692,7 +1043,7 @@ runSql(
     customer_user_id,
     created_by_membership_id,
     reported_category,
-    status,
+    ai_condition,
     subject,
     description,
     submitted_at
@@ -704,9 +1055,9 @@ runSql(
     account.user_id,
     '20000000-0000-4000-8000-000000000001',
     'OTHER',
-    'PENDING_APPROVAL',
-    'Future state database attempt',
-    'Phase 2 must reject approval and execution workflow states.',
+    'UNVERIFIED_PROVIDER',
+    'Invalid provider condition attempt',
+    'The database must reject unregistered model and provider condition labels.',
     clock_timestamp()
   from public.customer_accounts as account
   where account.id = '30000000-0000-4000-8000-000000000001';`,
@@ -714,5 +1065,5 @@ runSql(
 );
 
 process.stdout.write(
-  'Phase 2 auth, MFA, revocation, role, RLS, concurrency, idempotency, rate-limit, audit, and rollback checks passed.\n',
+  'Phase 2 auth, conversation, agent-boundary, approval, exactly-once action, MFA, revocation, RLS, idempotency, rate-limit, audit, and rollback checks passed.\n',
 );
