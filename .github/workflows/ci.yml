@@ -90,10 +90,12 @@ jobs:
             const values = new Map(result.stdout.split(/\r?\n/).map((line) => line.match(/^([A-Z_]+)="?([^"\r\n]*)"?$/)).filter(Boolean).map((match) => [match[1], match[2]]));
             const apiUrl = values.get("API_URL");
             const anonKey = values.get("ANON_KEY");
+            const databaseUrl = values.get("DB_URL");
             const serviceRoleKey = values.get("SERVICE_ROLE_KEY");
-            if (!apiUrl || !anonKey || !serviceRoleKey || !process.env.GITHUB_ENV) process.exit(1);
+            if (!apiUrl || !anonKey || !databaseUrl || !serviceRoleKey || !process.env.GITHUB_ENV) process.exit(1);
+            process.stdout.write(`::add-mask::${databaseUrl}\n`);
             process.stdout.write(`::add-mask::${serviceRoleKey}\n`);
-            appendFileSync(process.env.GITHUB_ENV, `NEXT_PUBLIC_SUPABASE_URL=${apiUrl}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=${anonKey}\nSUPABASE_SERVICE_ROLE_KEY=${serviceRoleKey}\n`);
+            appendFileSync(process.env.GITHUB_ENV, `DATABASE_URL=${databaseUrl}\nNEXT_PUBLIC_SUPABASE_URL=${apiUrl}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=${anonKey}\nSUPABASE_SERVICE_ROLE_KEY=${serviceRoleKey}\n`);
           '
 
       - name: Check generated database types
@@ -142,7 +144,19 @@ jobs:
           }
           trap cleanup EXIT
           docker run --detach --name aso-web-phase-2 --publish 3000:3000 aso-web:phase-2
-          docker run --detach --name aso-worker-phase-2 --publish 8081:8081 aso-worker:phase-2
+          docker run --detach --name aso-worker-phase-2 --network host \
+            --env APP_ENV \
+            --env APP_REVISION \
+            --env APP_VERSION \
+            --env DATABASE_URL \
+            --env LOG_LEVEL \
+            --env WORKER_HEALTH_HOST \
+            --env WORKER_HEALTH_PORT \
+            --env WORKER_SHUTDOWN_TIMEOUT_MS \
+            --env WORKER_JOB_MODE=enabled \
+            --env SUPPORT_AGENT_MODE=fixture \
+            --env COMMERCE_PROVIDER_MODE=fixture \
+            aso-worker:phase-2
           wait_for_health() {
             local container="$1"
             for _ in $(seq 1 30); do
