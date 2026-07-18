@@ -1,16 +1,24 @@
 # Phase 2 completion report
 
-Status: **PASS**
+Status: **PASS — COMPLETE**
 
-Evidence timestamp: 2026-07-16T10:55:48+01:00
+Evidence timestamp: 2026-07-18T01:54:38+01:00
 
-Delivered branch: `feature/phase-2-support-portal`
+Original delivered branch: `feature/phase-2-support-portal`
 
-Merged pull request: [#2 — complete Phase 2 conversational support orchestration](https://github.com/SirColumbus/agentic-support-orchestrator/pull/2)
+Original merged pull request: [#2 — complete Phase 2 conversational support orchestration](https://github.com/SirColumbus/agentic-support-orchestrator/pull/2)
 
-Validated head: `d71a69092cb1621edb09c47dfc34198381e2eb3f`
+Original validated head: `d71a69092cb1621edb09c47dfc34198381e2eb3f`
 
-Squash merge on `main`: `f9fd566e4a97ff241ae0a6a263d01475da126425`
+Original squash merge on `main`: `f9fd566e4a97ff241ae0a6a263d01475da126425`
+
+Closeout follow-up pull request: [#4 — complete Phase 2 operations experience and closeout](https://github.com/SirColumbus/agentic-support-orchestrator/pull/4)
+
+Validated follow-up head: `ba71cdedea9190b20f55693cf3a9ede5e7ef5878`
+
+Follow-up squash merge on `main`: `bbe20a4f44c1440c8a6098192142327946ea8030`
+
+Review governance: the repository owner explicitly waived independent review for PR #4 after all required CI checks passed. GitHub records no review or approval on that PR; this is an accepted owner exception, not review evidence.
 
 Canonical product direction: [Governed conversational support](product-direction.md). This explicitly supersedes the earlier visible form-first customer intake direction while preserving all locked Phase 0 authority and governance boundaries.
 
@@ -47,21 +55,22 @@ All tenant-owned rows use non-null tenant IDs and composite ownership constraint
 
 ## Verification evidence
 
-| Gate                               | Result                                                                                                                                                                                                                                                                                                       |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run format:check`             | PASS after formatting all changed files.                                                                                                                                                                                                                                                                     |
-| `npm run lint`                     | PASS with zero warnings.                                                                                                                                                                                                                                                                                     |
-| `npm run typecheck`                | PASS for config, logging, worker, and web workspaces.                                                                                                                                                                                                                                                        |
-| `npm test`                         | PASS: 10 files, 56 tests. The origin regression matrix covers exact origins, safe local loopback aliases, foreign hosts, malformed/missing origins, protocol/port mismatches, and production/preview denial.                                                                                                 |
-| Configured `npm run build`         | PASS: worker TypeScript build and optimized Next.js production build, including all new support/approval routes.                                                                                                                                                                                             |
-| `npm run db:verify`                | PASS: clean reset applied all 11 migrations; database lint returned no findings; local migration state matched; pgvector was present.                                                                                                                                                                        |
-| `npm run db:types`                 | PASS: generated public database contract is current and formatted.                                                                                                                                                                                                                                           |
-| `npm run test:security`            | PASS: auth, conversation, agent boundary, approval, exactly-once action, MFA, revocation, RLS, ownership, idempotency, rate-limit, audit, and rollback checks.                                                                                                                                               |
-| `npm run test:e2e`                 | PASS: 9 tests in 1.2 minutes, one worker, zero retries across Chromium desktop/mobile, Firefox, and WebKit.                                                                                                                                                                                                  |
-| `npm audit --audit-level=moderate` | PASS: 0 vulnerabilities.                                                                                                                                                                                                                                                                                     |
-| `npm run docker:build`             | PASS: `aso-web:phase-2` and `aso-worker:phase-2` built on digest-pinned Node 24.18.0; both image installs reported 0 vulnerabilities. The first attempt hit a transient Docker build-network `ECONNRESET`; the unchanged retry passed.                                                                       |
-| GitHub clean-checkout CI           | PASS: the complete `Phase 2 support portal` job passed on validated head `d71a690` in 8m04s before PR #2 was merged.                                                                                                                                                                                         |
-| Independent implementation review  | PASS: a post-merge, code-level review inspected authentication and write denial, tenant/RLS ownership, the closed advisory-model boundary, approval/execution idempotency, and worker privilege/job lifecycle. No Critical or High finding remained open. GitHub Copilot review was also requested on PR #2. |
+| Gate                               | Result                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run format:check`             | PASS after formatting all changed files.                                                                                                                                                                                                                                                                |
+| `npm run lint`                     | PASS with zero warnings.                                                                                                                                                                                                                                                                                |
+| `npm run typecheck`                | PASS for config, logging, worker, and web workspaces.                                                                                                                                                                                                                                                   |
+| `npm test`                         | PASS: 12 files, 65 tests. The suite includes origin enforcement, worker lifecycle, fixture-password, stable-fixture, runtime-environment, and application regression coverage.                                                                                                                          |
+| Configured `npm run build`         | PASS: worker TypeScript build and optimized Next.js production build, including all new support/approval routes.                                                                                                                                                                                        |
+| `npm run db:verify`                | PASS: clean reset applied all 11 migrations; database lint returned no findings; local and remote migration histories matched exactly; pgvector was present.                                                                                                                                            |
+| `npm run db:types`                 | PASS: generated public database contract is current and formatted.                                                                                                                                                                                                                                      |
+| `npm run test:security`            | PASS: auth, conversation, agent boundary, approval, exactly-once action, MFA, revocation, RLS, ownership, idempotency, rate-limit, audit, and rollback checks.                                                                                                                                          |
+| `npm run test:e2e`                 | PASS: 11 tests with one worker across Chromium desktop/mobile, Firefox, and WebKit. One CI attempt exposed a cold-development-server timing failure after a successful claim command; the unchanged rerun passed all 11 tests.                                                                          |
+| `npm audit --audit-level=moderate` | PASS: 0 vulnerabilities.                                                                                                                                                                                                                                                                                |
+| `npm run docker:build`             | PASS: `aso-web:phase-2` and `aso-worker:phase-2` built on digest-pinned Node 24.18.0. CI also started both images, confirmed web and enabled-worker readiness, and verified graceful zero-exit shutdown.                                                                                                |
+| GitHub clean-checkout CI           | PASS: PR #4's complete `Phase 2 support portal` job passed on validated head `ba71cde` in 11m46s, including audit, format, lint, typecheck, 65 tests, build, clean migrations, generated types, fixture safety, security, 11 browser tests, both images, live readiness, and graceful shutdown.         |
+| Security implementation inspection | PASS: code-level inspection covered authentication and write denial, tenant/RLS ownership, the closed advisory-model boundary, approval/execution idempotency, and worker privilege/job lifecycle. No Critical or High finding remained open. This inspection is not represented as a GitHub PR review. |
+| PR #4 review governance            | OWNER-WAIVED: the owner explicitly directed merge without independent review after green CI. The exception is recorded here and in the merge message; no review or approval is claimed.                                                                                                                 |
 
 ## Security-critical evidence
 
@@ -77,9 +86,9 @@ All tenant-owned rows use non-null tenant IDs and composite ownership constraint
 - Closed conversations rejected new messages. Rate limits, idempotency keys, and forced audit-failure rollback were verified.
 - Live write-boundary probes confirmed that same-port `localhost`/`127.0.0.1` aliases pass only in local/test and proceed to authentication, while foreign and missing origins remain denied with `ORIGIN_REJECTED`.
 
-## Independent review closure
+## Security inspection and review governance
 
-The post-merge review did not rely on the prior test summary alone. It inspected the exact authorization and failure branches and matched them to deterministic regression coverage:
+The code-level security inspection did not rely on the test summary alone. It inspected the exact authorization and failure branches and matched them to deterministic regression coverage:
 
 - missing or invalid authentication, origin, CSRF, ownership, role, AAL2, and state inputs deny explicitly;
 - tenant-owned records use composite tenant-safe relationships, forced RLS, scoped read policies, and denied direct mutation;
@@ -88,7 +97,9 @@ The post-merge review did not rely on the prior test summary alone. It inspected
 - worker access is limited to narrow private commands; duplicate completion preserves the first result and cannot repeat the balance mutation;
 - provider, queue, audit, and execution failures retain controlled manual-support states without leaking raw customer content or secrets to logs.
 
-Review disposition: **PASS — 5 of 5 security areas confirmed; 0 Critical or High findings open.**
+Security disposition: **PASS — 5 of 5 security areas confirmed; 0 Critical or High findings open.**
+
+PR governance disposition: **OWNER-WAIVED — PR #4 was merged without an independent GitHub review after its complete clean-checkout CI passed.**
 
 ## Browser and visual evidence
 
@@ -113,10 +124,10 @@ Mobile evidence:
 ## Known limits and disposition
 
 - Fixture gateways and fictional transaction data are deterministic verification infrastructure, not real integrations.
-- PR #2 passed clean-checkout CI and was squash-merged to `main`. The missing pre-merge review was closed by the independent post-merge implementation review recorded above; future phases must obtain review before merge.
+- PR #2 and the Phase 2 closeout PR #4 passed clean-checkout CI and were squash-merged to `main`. Neither PR has a recorded GitHub review. The repository owner explicitly waived independent review for PR #4; this report records the governance exception without describing it as approval.
 - Production still requires real provider selection, secret/configuration setup, deployment evidence, and operational review. Those are intentionally outside this local Phase 2 implementation.
 - The host shell is Node 24.13.1; images and CI use the repository-pinned Node 24.18.0/npm 11.8.0.
 
 Recurring cost change: **$0 observed**. No hosted service, paid API, production integration, or production user was created.
 
-Disposition: **PASS — MERGED TO `main`.** No unresolved Critical or High code defect was found in the implemented scope. Clean-checkout CI and independent implementation review passed. Live-provider integration and deployment remain separate production-readiness work.
+Disposition: **PASS — COMPLETE ON `main`.** PR #4 passed the complete clean-checkout CI gate and was squash-merged as `bbe20a4f44c1440c8a6098192142327946ea8030` under the recorded owner review waiver. No unresolved Critical or High code defect was found in the implemented scope. Live-provider integration and deployment remain separate production-readiness work.
