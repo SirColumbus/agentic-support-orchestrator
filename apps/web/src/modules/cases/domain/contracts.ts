@@ -11,7 +11,7 @@ export const reportedCaseCategories = [
 ] as const;
 
 const idempotencyKey = z.uuid();
-const caseId = z.uuid();
+export const caseIdSchema = z.uuid();
 const stateVersion = z.number().int().positive();
 
 export const caseInputSchema = z.object({
@@ -28,12 +28,12 @@ export const createCaseSchema = caseInputSchema.extend({
 });
 
 export const editCaseSchema = caseInputSchema.extend({
-  caseId,
+  caseId: caseIdSchema,
   expectedStateVersion: stateVersion,
 });
 
 export const versionedCaseCommandSchema = z.object({
-  caseId,
+  caseId: caseIdSchema,
   expectedStateVersion: stateVersion,
   idempotencyKey,
 });

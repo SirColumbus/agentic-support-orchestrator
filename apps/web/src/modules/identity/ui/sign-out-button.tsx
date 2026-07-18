@@ -6,11 +6,15 @@ import { createBrowserSupabaseClient } from '../../../lib/supabase/browser';
 
 interface SignOutButtonProperties {
   readonly className?: string;
+  readonly label?: string;
+  readonly pendingLabel?: string;
   readonly redirectTo?: string;
 }
 
 export const SignOutButton = ({
   className = 'button quiet',
+  label = 'Sign out',
+  pendingLabel = 'Signing out…',
   redirectTo = '/auth/sign-in',
 }: SignOutButtonProperties = {}) => {
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -28,7 +32,7 @@ export const SignOutButton = ({
       }}
       type="button"
     >
-      {isSigningOut ? 'Signing out…' : 'Sign out'}
+      {isSigningOut ? pendingLabel : label}
     </button>
   );
 };

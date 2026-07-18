@@ -25,7 +25,7 @@ export default defineConfig({
     },
     environment: 'node',
     exclude: ['**/.next/**', '**/dist/**', '**/node_modules/**'],
-    include: ['apps/**/*.test.ts', 'packages/**/*.test.ts'],
+    include: ['apps/**/*.test.ts', 'packages/**/*.test.ts', 'scripts/**/*.test.mjs'],
     passWithNoTests: false,
     restoreMocks: true,
     testTimeout: 10_000,

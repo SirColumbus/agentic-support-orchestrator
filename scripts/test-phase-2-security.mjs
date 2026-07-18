@@ -149,9 +149,9 @@ const completeFixtureAgentRun = (runId) => {
   `);
 };
 
-const customerA = await createUserClient('northstar.customer.a@fixtures.example.test');
-const customerB = await createUserClient('northstar.customer.b@fixtures.example.test');
-const harborCustomer = await createUserClient('harbor.customer@fixtures.example.test');
+const customerA = await createUserClient('northstar.customer.a@security.fixtures.example.test');
+const customerB = await createUserClient('northstar.customer.b@security.fixtures.example.test');
+const harborCustomer = await createUserClient('harbor.customer@security.fixtures.example.test');
 
 const weakPasswordUpdate = await customerA.auth.updateUser({ password: 'abcdefgh' });
 assert.equal(
@@ -265,12 +265,15 @@ const { data: afterTamper } = await customerB
   .eq('id', created.caseId);
 assert.equal(afterTamper.length, 0, 'User-editable metadata must not grant access.');
 
-const agent = await createUserClient('northstar.agent@fixtures.example.test');
+const agent = await createUserClient('northstar.agent@security.fixtures.example.test');
 const { data: aal1Cases } = await agent.from('support_cases').select('id');
 assert.equal(aal1Cases.length, 0, 'Staff RLS must require AAL2.');
 await elevateToAal2(agent, 'agent');
-const { data: agentCases } = await agent.from('support_cases').select('id');
-assert.equal(agentCases.length, 2, 'AAL2 agent should see the tenant cases.');
+const { data: agentCases } = await agent
+  .from('support_cases')
+  .select('id')
+  .in('id', [created.caseId, cancellable.caseId]);
+assert.equal(agentCases.length, 2, 'AAL2 agent should see the scoped security cases.');
 const claimed = await rpc(agent, 'app_claim_case', {
   p_case_id: created.caseId,
   p_expected_state_version: submitted.stateVersion,
@@ -315,7 +318,7 @@ const provided = await rpc(customerA, 'app_provide_case_information', {
 });
 assert.equal(provided.status, 'SUBMITTED');
 
-const agentB = await createUserClient('northstar.agent.b@fixtures.example.test');
+const agentB = await createUserClient('northstar.agent.b@security.fixtures.example.test');
 await elevateToAal2(agentB, 'agent-b');
 const claimAttempts = await Promise.all([
   agent.rpc('app_claim_case', {
@@ -445,7 +448,7 @@ assert.deepEqual(customerClosedCase, {
   status: 'RESOLVED',
 });
 
-const administrator = await createUserClient('northstar.admin@fixtures.example.test');
+const administrator = await createUserClient('northstar.admin@security.fixtures.example.test');
 await elevateToAal2(administrator, 'administrator');
 const { data: administratorCases } = await administrator.from('support_cases').select('id');
 assert.equal(administratorCases.length, 0, 'Administrator must not inherit case access.');
@@ -465,7 +468,7 @@ assert.notEqual(forbiddenAdminClaim.error, null, 'Administrator case command mus
 const authAdmin = createClient(apiUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
-const invitedEmail = 'northstar.invited.agent@fixtures.example.test';
+const invitedEmail = 'northstar.invited.agent@security.fixtures.example.test';
 const inviteKey = randomUUID();
 const { data: emptyInviteResult, error: emptyInviteLookupError } = await administrator.rpc(
   'app_membership_invite_result',
@@ -543,11 +546,11 @@ assert.deepEqual(
 const disableKey = randomUUID();
 const disabledCustomer = await rpc(administrator, 'app_disable_membership', {
   p_idempotency_key: disableKey,
-  p_membership_id: '20000000-0000-4000-8000-000000000002',
+  p_membership_id: '22000000-0000-4000-8000-000000000002',
 });
 const duplicateDisable = await rpc(administrator, 'app_disable_membership', {
   p_idempotency_key: disableKey,
-  p_membership_id: '20000000-0000-4000-8000-000000000002',
+  p_membership_id: '22000000-0000-4000-8000-000000000002',
 });
 assert.deepEqual(
   duplicateDisable,
@@ -575,7 +578,7 @@ const revokedCommand = await customerB.rpc('app_create_case', {
 });
 assert.equal(revokedCommand.error?.code, 'PT401', 'Revoked sessions must fail command RPCs.');
 
-const approver = await createUserClient('northstar.approver@fixtures.example.test');
+const approver = await createUserClient('northstar.approver@security.fixtures.example.test');
 await elevateToAal2(approver, 'approver');
 const { data: approverCases } = await approver.from('support_cases').select('id');
 assert.equal(approverCases.length, 0, 'Approver must not inherit unrelated agent access.');
@@ -624,7 +627,7 @@ for (const isolatedClient of [customerB, harborCustomer, administrator, approver
 
 runSql(`set role aso_worker; select count(*) from public.support_cases;`, false);
 const directConversationInsert = await customerA.from('support_conversations').insert({
-  customer_account_id: '30000000-0000-4000-8000-000000000001',
+  customer_account_id: '33000000-0000-4000-8000-000000000001',
   customer_user_id: (await customerA.auth.getUser()).data.user.id,
   tenant_id: '10000000-0000-4000-8000-000000000001',
 });
@@ -739,14 +742,14 @@ runSql(`
     id, tenant_id, user_id, role, status, activated_at
   )
   select
-    '20000000-0000-4000-8000-00000000000a',
+    '22000000-0000-4000-8000-00000000000a',
     membership.tenant_id,
     membership.user_id,
     'approver',
     'ACTIVE',
     clock_timestamp()
   from public.tenant_memberships as membership
-  where membership.id = '20000000-0000-4000-8000-000000000004';
+  where membership.id = '22000000-0000-4000-8000-000000000004';
 `);
 const samePersonApproval = await agent.rpc('app_decide_refund_proposal', {
   p_decision: 'APPROVE',
@@ -829,7 +832,7 @@ assert.equal(
 );
 assert.equal(
   runSql(
-    `select refundable_balance_minor from public.commerce_transaction_fixtures where id = '31000000-0000-4000-8000-000000000001';`,
+    `select refundable_balance_minor from public.commerce_transaction_fixtures where id = '42000000-0000-4000-8000-000000000001';`,
   ),
   '7999',
   'Exactly-once execution must decrement the fixture balance once.',
@@ -885,13 +888,13 @@ assert.equal(
 );
 assert.equal(
   runSql(
-    `select refundable_balance_minor from public.commerce_transaction_fixtures where id = '31000000-0000-4000-8000-000000000001';`,
+    `select refundable_balance_minor from public.commerce_transaction_fixtures where id = '42000000-0000-4000-8000-000000000001';`,
   ),
   '7999',
   'Rejection must not mutate the fixture transaction.',
 );
 
-const inactive = await createUserClient('northstar.inactive@fixtures.example.test');
+const inactive = await createUserClient('northstar.inactive@security.fixtures.example.test');
 const { data: inactiveTenants } = await inactive.from('tenants').select('id');
 assert.equal(inactiveTenants.length, 0, 'Inactive membership must grant no tenant access.');
 
@@ -915,7 +918,7 @@ runSql(`
     date_bin(interval '1 hour', clock_timestamp(), timestamptz '2000-01-01 00:00:00+00'),
     10
   from public.tenant_memberships as membership
-  where membership.id = '20000000-0000-4000-8000-000000000001'
+  where membership.id = '22000000-0000-4000-8000-000000000001'
   on conflict (tenant_id, principal_key, action_name, window_start)
   do update set request_count = excluded.request_count, updated_at = clock_timestamp();
 `);
@@ -944,7 +947,7 @@ runSql(`
     date_bin(interval '1 minute', clock_timestamp(), timestamptz '2000-01-01 00:00:00+00'),
     5
   from public.tenant_memberships as membership
-  where membership.id = '20000000-0000-4000-8000-000000000001'
+  where membership.id = '22000000-0000-4000-8000-000000000001'
   on conflict (tenant_id, principal_key, action_name, window_start)
   do update set request_count = excluded.request_count, updated_at = clock_timestamp();
 `);
@@ -966,7 +969,7 @@ assert.ok(
   'Rate-limit records must remain opaque to users.',
 );
 
-const unconfirmedEmail = 'northstar.unconfirmed@fixtures.example.test';
+const unconfirmedEmail = 'northstar.unconfirmed@security.fixtures.example.test';
 const { error: unconfirmedCreateError } = await authAdmin.auth.admin.createUser({
   email: unconfirmedEmail,
   email_confirm: false,
@@ -995,8 +998,8 @@ assert.notEqual(
 
 const unauthorizedInsert = await customerA.from('support_cases').insert({
   case_number: 'ATTACK-1',
-  created_by_membership_id: '20000000-0000-4000-8000-000000000001',
-  customer_account_id: '30000000-0000-4000-8000-000000000003',
+  created_by_membership_id: '22000000-0000-4000-8000-000000000001',
+  customer_account_id: '33000000-0000-4000-8000-000000000003',
   customer_user_id: '00000000-0000-0000-0000-000000000000',
   description: 'A cross-tenant direct insert attempt that must fail safely.',
   reported_category: 'OTHER',
@@ -1019,14 +1022,14 @@ runSql(
   select
     '10000000-0000-4000-8000-000000000001',
     'CROSS-TENANT-FK',
-    '30000000-0000-4000-8000-000000000003',
+    '33000000-0000-4000-8000-000000000003',
     account.user_id,
-    '20000000-0000-4000-8000-000000000001',
+    '22000000-0000-4000-8000-000000000001',
     'OTHER',
     'Cross tenant database attempt',
     'The composite foreign key must reject this privileged cross-tenant insert.'
   from public.customer_accounts as account
-  where account.id = '30000000-0000-4000-8000-000000000003';`,
+  where account.id = '33000000-0000-4000-8000-000000000003';`,
   false,
 );
 runSql(
@@ -1053,14 +1056,14 @@ runSql(
     'FUTURE-STATE',
     account.id,
     account.user_id,
-    '20000000-0000-4000-8000-000000000001',
+    '22000000-0000-4000-8000-000000000001',
     'OTHER',
     'UNVERIFIED_PROVIDER',
     'Invalid provider condition attempt',
     'The database must reject unregistered model and provider condition labels.',
     clock_timestamp()
   from public.customer_accounts as account
-  where account.id = '30000000-0000-4000-8000-000000000001';`,
+  where account.id = '33000000-0000-4000-8000-000000000001';`,
   false,
 );
 

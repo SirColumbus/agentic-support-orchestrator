@@ -37,7 +37,7 @@ export const resolveWorkspacePath = (memberships: readonly MembershipSummary[]):
   const agent = memberships.find((membership) => membership.role === 'agent');
   if (agent !== undefined) return `/${agent.tenantSlug}/operations`;
   const customer = memberships.find((membership) => membership.role === 'customer');
-  if (customer !== undefined) return '/#my-cases';
+  if (customer !== undefined) return '/?support=history';
   const approver = memberships.find((membership) => membership.role === 'approver');
   if (approver !== undefined) return `/${approver.tenantSlug}/approvals`;
   const administrator = memberships.find((membership) => membership.role === 'administrator');

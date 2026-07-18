@@ -20,7 +20,7 @@ export default async function MembersPage({ params }: PageProperties) {
   );
   const members = await listTenantMembers(tenant.id);
   return (
-    <OperationsShell tenantName={tenant.name} tenantSlug={tenant.slug}>
+    <OperationsShell tenantName={tenant.name} tenantSlug={tenant.slug} workspace="admin">
       <main className="operations-main">
         <div className="page-heading">
           <div>

@@ -1,8 +1,23 @@
 import { spawnSync } from 'node:child_process';
 
+import { parseMigrationParity } from './database-migration-parity.mjs';
+import { resolveDatabaseVerificationMode } from './database-verification-mode.mjs';
 import { dockerCommand } from './docker-command.mjs';
 
 const projectId = 'agentic-support-orchestrator';
+
+let verificationMode;
+try {
+  verificationMode = resolveDatabaseVerificationMode({
+    args: process.argv.slice(2),
+    ci: process.env['CI'],
+  });
+} catch (error) {
+  process.stderr.write(
+    `${error instanceof Error ? error.message : 'Database verification mode is invalid.'}\n`,
+  );
+  process.exit(2);
+}
 
 const run = (command, args, captureOutput = false) => {
   const result = spawnSync(command, args, {
@@ -23,9 +38,24 @@ const run = (command, args, captureOutput = false) => {
   return captureOutput ? result.stdout.trim() : '';
 };
 
-run('supabase', ['db', 'reset', '--local', '--no-seed']);
+if (verificationMode === 'clean') {
+  run('supabase', ['db', 'reset', '--local', '--no-seed']);
+}
 run('supabase', ['db', 'lint', '--local', '--level', 'error', '--fail-on', 'error']);
-run('supabase', ['migration', 'list', '--local']);
+const migrationOutput = run(
+  'supabase',
+  ['migration', 'list', '--local', '--output-format', 'json'],
+  true,
+);
+let migrationParity;
+try {
+  migrationParity = parseMigrationParity(migrationOutput);
+} catch (error) {
+  process.stderr.write(
+    `${error instanceof Error ? error.message : 'Database migration verification failed.'}\n`,
+  );
+  process.exit(1);
+}
 
 const vectorExtension = run(
   dockerCommand,
@@ -51,5 +81,7 @@ if (vectorExtension !== 'vector') {
 }
 
 process.stdout.write(
-  'Database verification passed: clean migrations applied and pgvector exists.\n',
+  verificationMode === 'clean'
+    ? `Database verification passed: CI clean migrations applied with ${migrationParity.migrationCount} migrations in parity and pgvector exists.\n`
+    : `Database verification passed without resetting data: DB lint, ${migrationParity.migrationCount} migrations in parity, and pgvector checks succeeded.\n`,
 );

@@ -1,5 +1,8 @@
 import { PASSWORD_POLICY_MESSAGE, passwordMeetsPolicy } from './password-policy.js';
 
+const isLoopbackHostname = (hostname: string): boolean =>
+  ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(hostname);
+
 export const FIXTURE_PASSWORD_SETUP_MESSAGE =
   'Run `npm run fixtures:configure` once to store a private local fixture password in the ignored .env.local file.';
 
@@ -50,9 +53,18 @@ export const resolveFixturePassword = ({
 export const isLocalSupabaseUrl = (value: string): boolean => {
   try {
     const url = new URL(value);
+    return url.protocol === 'http:' && isLoopbackHostname(url.hostname) && url.port.length > 0;
+  } catch {
+    return false;
+  }
+};
+
+export const isLocalPostgresUrl = (value: string): boolean => {
+  try {
+    const url = new URL(value);
     return (
-      url.protocol === 'http:' &&
-      ['127.0.0.1', '::1', 'localhost'].includes(url.hostname) &&
+      ['postgres:', 'postgresql:'].includes(url.protocol) &&
+      isLoopbackHostname(url.hostname) &&
       url.port.length > 0
     );
   } catch {

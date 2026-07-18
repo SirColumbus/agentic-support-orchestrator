@@ -10,5 +10,5 @@ interface PageProperties {
 export default async function MyCasesPage({ params }: PageProperties) {
   const { tenantSlug } = await params;
   await requirePageMembership(tenantSlug, customerRoles);
-  redirect('/#my-cases');
+  redirect('/?support=history');
 }

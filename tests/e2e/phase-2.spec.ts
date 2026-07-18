@@ -13,13 +13,14 @@ import {
   signIn,
 } from './support';
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
-let customerCaseUrl = '';
+let customerCaseId = '';
+let customerConversationUrl = '';
 let staffMfaSecret = '';
-const customerEmail = 'northstar.customer.a@fixtures.example.test';
-const recoveryEmail = 'northstar.recovery@fixtures.example.test';
-const agentEmail = 'northstar.agent@fixtures.example.test';
+const customerEmail = 'northstar.customer.a@browser.fixtures.example.test';
+const recoveryEmail = 'northstar.recovery@browser.fixtures.example.test';
+const agentEmail = 'northstar.agent@browser.fixtures.example.test';
 const caseSubject = 'The customer explicitly requested a human support specialist.';
 const internalNote = 'Internal browser verification note that customers must never see.';
 const customerVisibleMessage = 'Support completed the browser-based manual review.';
@@ -87,6 +88,15 @@ test('authentication is safe and unauthenticated writes return 401', async ({ pa
     error: { code: 'AUTHENTICATION_REQUIRED' },
     success: false,
   });
+
+  const signedOutHistory = await page.request.get(
+    '/api/support/conversations?tenantSlug=northstar',
+  );
+  expect(signedOutHistory.status()).toBe(401);
+  await expect(signedOutHistory.json()).resolves.toMatchObject({
+    error: { code: 'AUTHENTICATION_REQUIRED' },
+    success: false,
+  });
 });
 
 test('password recovery validates locally and completes through the email link', async ({
@@ -144,14 +154,14 @@ test('password recovery validates locally and completes through the email link',
   await page.getByLabel('New password', { exact: true }).fill(changedPassword);
   await page.getByLabel('Confirm new password', { exact: true }).fill(changedPassword);
   await page.getByRole('button', { name: 'Save password' }).click();
-  await expect(page).toHaveURL(/\/#my-cases$/u);
+  await expect(page).toHaveURL(/\/\?support=history$/u);
   expect(passwordUpdateRequests).toHaveLength(1);
 });
 
 test('administrator invitation activates an agent through the email link', async ({ page }) => {
-  const invitedEmail = 'northstar.browser.invited@fixtures.example.test';
+  const invitedEmail = 'northstar.invited@browser.fixtures.example.test';
   const invitedName = 'Browser Invite Agent';
-  await signIn(page, 'northstar.admin@fixtures.example.test', '/northstar/admin/members');
+  await signIn(page, 'northstar.admin@browser.fixtures.example.test', '/northstar/admin/members');
   await completeMfa(page, /\/northstar\/admin\/members$/u);
 
   await page.getByLabel('Full name').fill(invitedName);
@@ -161,7 +171,8 @@ test('administrator invitation activates an agent through the email link', async
   await expect(page.getByText(invitedName)).toBeVisible();
 
   const inviteLink = await localMailLink(page.request, invitedEmail, 'invited');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('.operations-profile').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/auth\/sign-in$/u);
   await page.goto(inviteLink);
   await expect(page.getByRole('heading', { name: 'Accept your invitation' })).toBeVisible();
@@ -173,7 +184,106 @@ test('administrator invitation activates an agent through the email link', async
   await completeMfa(page, /\/northstar\/operations$/u);
 });
 
+test('staff console keeps its compact responsive shell', async ({ page }) => {
+  await signIn(page, 'northstar.agent.b@browser.fixtures.example.test', '/northstar/operations');
+  await completeMfa(page, /\/northstar\/operations$/u);
+
+  await expect(page.getByRole('link', { name: 'Northstar Console' })).toBeVisible();
+  await expect(page.getByRole('link', { exact: true, name: 'Cases' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.getByLabel('Status')).toBeVisible();
+  await expect(page.getByLabel('Category')).toBeVisible();
+
+  const desktopSidebar = await page.locator('.operations-sidebar').boundingBox();
+  expect(desktopSidebar?.width).toBe(256);
+  const profileControl = page.locator('.operations-profile');
+  await profileControl.click();
+  await expect(page.locator('.operations-profile-menu')).toHaveAttribute('open', '');
+  const tenantSettingsLink = page.getByRole('link', { name: 'Tenant settings' });
+  await expect(tenantSettingsLink).toHaveAttribute('href', '/northstar/tenant');
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  const profileFocusStyle = await profileControl.evaluate((element) => {
+    element.focus();
+    const style = getComputedStyle(element);
+    return { backgroundColor: style.backgroundColor, outlineStyle: style.outlineStyle };
+  });
+  expect(profileFocusStyle).toEqual({
+    backgroundColor: 'rgb(240, 240, 238)',
+    outlineStyle: 'none',
+  });
+  const profileRow = await profileControl.boundingBox();
+  const profileMenu = await page.locator('.operations-profile-menu-panel').boundingBox();
+  expect(profileMenu?.x).toBeCloseTo(profileRow?.x ?? 0, 0);
+  expect(profileMenu?.width).toBeCloseTo(profileRow?.width ?? 0, 0);
+  expect((profileMenu?.y ?? 0) + (profileMenu?.height ?? 0)).toBeLessThan(profileRow?.y ?? 0);
+  await tenantSettingsLink.click();
+  await expect(page).toHaveURL(/\/northstar\/tenant$/u);
+  await expect(page.getByRole('heading', { level: 1, name: 'Tenant details' })).toBeVisible();
+  const detailsNavigationLink = page.getByRole('link', { exact: true, name: 'Details' });
+  await expect(detailsNavigationLink).toHaveAttribute('aria-current', 'page');
+  expect(
+    await detailsNavigationLink.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        backgroundColor: style.backgroundColor,
+        fontWeight: style.fontWeight,
+        height: element.getBoundingClientRect().height,
+        paddingLeft: style.paddingLeft,
+      };
+    }),
+  ).toEqual({
+    backgroundColor: 'rgb(240, 239, 236)',
+    fontWeight: '400',
+    height: 36,
+    paddingLeft: '40px',
+  });
+  await expect(page.locator('.operations-settings-heading strong')).toHaveCSS('font-weight', '600');
+  await expect(page.getByText('View only')).toBeVisible();
+  const readOnlyFields = page.locator('.tenant-settings-fields input');
+  await expect(readOnlyFields).toHaveCount(5);
+  expect(
+    await readOnlyFields.evaluateAll((fields) =>
+      fields.every((field) => field.hasAttribute('readonly')),
+    ),
+  ).toBe(true);
+  await expect(page.getByRole('button', { name: /save|delete|edit/u })).toHaveCount(0);
+  await expectAccessiblePage(page);
+  await expectNoHorizontalOverflow(page);
+
+  await page.setViewportSize({ height: 844, width: 390 });
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Northstar Console' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tenant details' })).toBeVisible();
+  const mobileSidebar = await page.locator('.operations-sidebar').boundingBox();
+  expect(mobileSidebar?.height).toBe(58);
+  expect(mobileSidebar?.width).toBe(390);
+  await expectAccessiblePage(page);
+  await expectNoHorizontalOverflow(page);
+
+  await page.goto('/harbor/tenant');
+  await expect(page).toHaveURL(/\/access-denied$/u);
+  await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
+
+  await page.goto('/northstar/operations');
+  await page.locator('.operations-profile').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(/\/auth\/sign-in$/u);
+});
+
+test('tenant details deny signed-out and customer access', async ({ page }) => {
+  await page.goto('/northstar/tenant');
+  await expect(page).toHaveURL(/\/auth\/sign-in$/u);
+
+  await signIn(page, customerEmail, '/northstar/tenant');
+  await expect(page).toHaveURL(/\/access-denied$/u, { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
+  await expect(page.getByText('Northstar Commerce')).toHaveCount(0);
+});
+
 test('customer creates a case and write boundaries return controlled errors', async ({
+  browser,
   page,
 }, testInfo) => {
   await signIn(page, customerEmail, '/?support=open');
@@ -187,18 +297,68 @@ test('customer creates a case and write boundaries return controlled errors', as
       'My order reference BROWSER-ORDER-1001 stopped updating. I need a human support specialist.',
     );
   await page.getByRole('button', { name: 'Send message' }).click();
-  const trackableCase = page.getByRole('link').filter({ hasText: 'Trackable case' });
+  const trackableCase = page.locator('.support-case-card');
   await expect(trackableCase).toBeVisible({ timeout: 20_000 });
-  await trackableCase.click();
-  await expect(page.locator('.status-pill')).toHaveText('Submitted');
-  await expect(page.getByText('unclassified · fixture agent')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: caseSubject })).toBeVisible();
-  customerCaseUrl = page.url();
+  await expect(trackableCase).toContainText('Status: submitted');
+  await expect(trackableCase).toContainText(caseSubject);
+
+  const historyResponse = await page.request.get('/api/support/conversations?tenantSlug=northstar');
+  expect(historyResponse.ok()).toBe(true);
+  const historyBody = (await historyResponse.json()) as {
+    readonly data: readonly {
+      readonly caseId: string;
+      readonly conversationId: string;
+      readonly subject: string;
+    }[];
+  };
+  const createdHistoryItem = historyBody.data.find((item) => item.subject === caseSubject);
+  expect(createdHistoryItem).toBeDefined();
+  customerCaseId = createdHistoryItem?.caseId ?? '';
+  customerConversationUrl = `/?support=open&conversation=${createdHistoryItem?.conversationId ?? ''}`;
+
+  const wrongTenantHistory = await page.request.get('/api/support/conversations?tenantSlug=harbor');
+  expect(wrongTenantHistory.status()).toBe(404);
+  await expect(wrongTenantHistory.json()).resolves.toMatchObject({
+    error: { code: 'RESOURCE_NOT_FOUND' },
+    success: false,
+  });
+
+  const otherCustomerContext = await browser.newContext();
+  try {
+    const otherCustomerPage = await otherCustomerContext.newPage();
+    await signIn(
+      otherCustomerPage,
+      'northstar.customer.b@browser.fixtures.example.test',
+      '/?support=history',
+    );
+    await expect(otherCustomerPage).toHaveURL(/\/\?support=history$/u);
+    const otherCustomerHistory = await otherCustomerPage.request.get(
+      '/api/support/conversations?tenantSlug=northstar',
+    );
+    expect(otherCustomerHistory.ok()).toBe(true);
+    const otherCustomerHistoryBody = (await otherCustomerHistory.json()) as {
+      readonly data: readonly { readonly caseId: string; readonly subject: string }[];
+    };
+    expect(otherCustomerHistoryBody.data).not.toContainEqual(
+      expect.objectContaining({ caseId: customerCaseId }),
+    );
+    expect(otherCustomerHistoryBody.data).not.toContainEqual(
+      expect.objectContaining({ subject: caseSubject }),
+    );
+  } finally {
+    await otherCustomerContext.close();
+  }
   await attachScreenshot(page, testInfo, 'desktop-customer-case');
 
-  await page.getByLabel('Add a message').fill('Customer browser message for the support timeline.');
+  await page
+    .getByLabel('Message Northstar Support')
+    .fill('Customer browser message for the support timeline.');
   await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(page.getByText('Customer browser message for the support timeline.')).toBeVisible();
+  await expect(
+    page
+      .locator('.support-bubble-customer')
+      .filter({ hasText: 'Customer browser message for the support timeline.' }),
+  ).toBeVisible();
   await expect(page.getByText(internalNote)).toHaveCount(0);
 
   const csrfCookie = (await page.context().cookies()).find((cookie) => cookie.name === 'aso-csrf');
@@ -267,10 +427,12 @@ test('customer creates a case and write boundaries return controlled errors', as
     error: { code: 'VALIDATION_FAILED' },
   });
 
-  await page.getByRole('link', { name: 'My cases' }).click();
-  await expect(page).toHaveURL(/\/#my-cases$/u);
-  await expect(page.getByRole('link', { name: new RegExp(caseSubject, 'u') })).toBeVisible();
+  await page.getByRole('button', { name: 'View chat history' }).click();
+  await expect(page.getByText('Chat history', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(caseSubject, 'u') })).toBeVisible();
   await attachScreenshot(page, testInfo, 'desktop-my-cases');
+  await page.getByRole('button', { name: 'Start a new chat' }).click();
+  await expect(page.getByRole('heading', { name: 'How can we help?' })).toBeVisible();
   await expectAccessiblePage(page);
   await expectNoHorizontalOverflow(page);
   expect(browserErrors).toEqual([]);
@@ -279,21 +441,47 @@ test('customer creates a case and write boundaries return controlled errors', as
 test('staff and customer complete the manual information and resolution workflow', async ({
   page,
 }, testInfo) => {
-  expect(customerCaseUrl).not.toBe('');
+  test.slow();
+  expect(customerCaseId).not.toBe('');
+  expect(customerConversationUrl).not.toBe('');
   await signIn(page, agentEmail, '/northstar/operations');
   staffMfaSecret = await completeMfa(page, /\/northstar\/operations$/u);
   await page.getByLabel('Status').selectOption('SUBMITTED');
+  await expect.poll(() => new URL(page.url()).searchParams.get('status')).toBe('SUBMITTED');
   await page.getByLabel('Category').selectOption('DELIVERY_OR_ORDER_ISSUE');
-  await page.getByRole('button', { name: 'Apply filter' }).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get('category'))
+    .toBe('DELIVERY_OR_ORDER_ISSUE');
+  await page.getByRole('searchbox', { name: 'Search cases' }).fill(caseSubject);
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(caseSubject);
   await expect(page.getByRole('link', { name: new RegExp(caseSubject, 'u') })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Updated at' })).toBeVisible();
   await attachScreenshot(page, testInfo, 'desktop-operations-inbox');
-  await page.getByRole('link', { name: new RegExp(caseSubject, 'u') }).click();
+  const caseIdCell = page.locator('.case-table-row td:nth-child(2)');
+  const caseIdCellBox = await caseIdCell.boundingBox();
+  expect(caseIdCellBox).not.toBeNull();
+  const caseIdCellCenter = {
+    x: (caseIdCellBox?.x ?? 0) + (caseIdCellBox?.width ?? 0) / 2,
+    y: (caseIdCellBox?.y ?? 0) + (caseIdCellBox?.height ?? 0) / 2,
+  };
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href'),
+      caseIdCellCenter,
+    ),
+  ).toBe(`/northstar/operations/cases/${customerCaseId}`);
+  await page.mouse.click(caseIdCellCenter.x, caseIdCellCenter.y);
+  await expect(page).toHaveURL(`/northstar/operations/cases/${customerCaseId}`, {
+    timeout: 30_000,
+  });
   await page.getByRole('button', { name: 'Claim case' }).click();
   await expect(page.locator('.status-pill')).toHaveText('In review');
 
+  await page.getByRole('button', { name: 'Internal note' }).click();
   await page.getByLabel('Internal note').fill(internalNote);
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(page.getByText(internalNote)).toBeVisible();
+  await page.getByRole('button', { name: 'Request info' }).click();
   await page
     .getByLabel('Specific information needed')
     .fill('Please confirm the fictional delivery postcode for this browser test.');
@@ -301,34 +489,32 @@ test('staff and customer complete the manual information and resolution workflow
   await expect(page.locator('.status-pill')).toHaveText('Needs information');
   await attachScreenshot(page, testInfo, 'desktop-operations-case');
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('.operations-profile').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/auth\/sign-in$/u);
-  await signIn(page, customerEmail, customerCaseUrl.replace('http://127.0.0.1:3000', ''));
-  await expect(page).toHaveURL(customerCaseUrl);
-  await expect(page.locator('.status-pill')).toHaveText('Needs information');
+  await signIn(page, customerEmail, customerConversationUrl);
+  await expect(page).toHaveURL(customerConversationUrl);
+  await expect(page.locator('.support-case-card')).toContainText('Status: needs info');
   await expect(page.getByText(internalNote)).toHaveCount(0);
   await expect(
     page.getByText('Please confirm the fictional delivery postcode for this browser test.'),
   ).toBeVisible();
   await page
-    .getByLabel('Your response')
+    .getByLabel('Message Northstar Support')
     .fill('The fictional delivery postcode is NS1 4RT for this browser test.');
-  await page.getByRole('button', { name: 'Provide information' }).click();
-  await expect(page.locator('.status-pill')).toHaveText('Submitted');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.locator('.support-case-card')).toContainText('Status: submitted');
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/$/u);
-  await signIn(
-    page,
-    agentEmail,
-    customerCaseUrl.replace('/support/', '/operations/').replace('http://127.0.0.1:3000', ''),
-  );
+  await signIn(page, agentEmail, `/northstar/operations/cases/${customerCaseId}`);
   await completeMfa(page, /\/northstar\/operations\/cases\//u, staffMfaSecret);
   await page.getByRole('button', { name: 'Claim case' }).click();
   await expect(page.locator('.status-pill')).toHaveText('In review');
   await page.getByLabel('Customer-visible message').fill(customerVisibleMessage);
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByText(customerVisibleMessage)).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
   await page.getByLabel('Reason').selectOption('ANSWERED');
   await page
     .getByLabel('Customer-safe summary')
@@ -336,10 +522,11 @@ test('staff and customer complete the manual information and resolution workflow
   await page.getByRole('button', { name: 'Close case' }).click();
   await expect(page.locator('.status-pill')).toHaveText('Resolved');
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('.operations-profile').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/auth\/sign-in$/u);
-  await signIn(page, customerEmail, customerCaseUrl.replace('http://127.0.0.1:3000', ''));
-  await expect(page.locator('.status-pill')).toHaveText('Resolved');
+  await signIn(page, customerEmail, customerConversationUrl);
+  await expect(page.locator('.support-case-card')).toContainText('Status: resolved');
   await expect(page.getByText(customerVisibleMessage)).toBeVisible();
   await expect(page.getByText(internalNote)).toHaveCount(0);
   await expect(

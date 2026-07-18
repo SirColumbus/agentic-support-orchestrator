@@ -35,7 +35,10 @@ export default tseslint.config(
   {
     files: ['apps/web/**/*.tsx'],
     plugins: jsxA11y.flatConfigs.recommended.plugins,
-    rules: jsxA11y.flatConfigs.recommended.rules,
+    rules: {
+      ...jsxA11y.flatConfigs.recommended.rules,
+      'jsx-a11y/no-noninteractive-tabindex': ['error', { roles: ['log'] }],
+    },
   },
   {
     files: ['**/*.mjs'],

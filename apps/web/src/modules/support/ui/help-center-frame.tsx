@@ -7,6 +7,8 @@ import { HelpLauncher } from './help-launcher';
 interface HelpCenterFrameProperties {
   readonly autoOpenSupport?: boolean;
   readonly children: ReactNode;
+  readonly initialConversationId?: string | undefined;
+  readonly initialSupportView?: 'conversation' | 'history';
   readonly viewer?: HelpCenterViewer;
 }
 
@@ -19,6 +21,8 @@ const signedOutViewer: HelpCenterViewer = {
 export const HelpCenterFrame = ({
   autoOpenSupport = false,
   children,
+  initialConversationId,
+  initialSupportView = 'conversation',
   viewer = signedOutViewer,
 }: HelpCenterFrameProperties) => (
   <div className="help-center-page">
@@ -36,12 +40,11 @@ export const HelpCenterFrame = ({
         </span>
         {viewer.signedIn ? (
           <>
-            <a
-              className="help-login"
-              href={viewer.customerTenantSlug === undefined ? viewer.workspacePath : '/#my-cases'}
-            >
-              {viewer.customerTenantSlug === undefined ? 'Workspace' : 'My cases'}
-            </a>
+            {viewer.customerTenantSlug === undefined ? (
+              <a className="help-login" href={viewer.workspacePath}>
+                Workspace
+              </a>
+            ) : null}
             <SignOutButton className="help-sign-out" redirectTo="/" />
           </>
         ) : (
@@ -62,6 +65,11 @@ export const HelpCenterFrame = ({
         <a href="/auth/recover">Account Recovery</a>
       </nav>
     </footer>
-    <HelpLauncher autoOpen={autoOpenSupport} customerTenantSlug={viewer.customerTenantSlug} />
+    <HelpLauncher
+      autoOpen={autoOpenSupport}
+      customerTenantSlug={viewer.customerTenantSlug}
+      initialConversationId={initialConversationId}
+      initialView={initialSupportView}
+    />
   </div>
 );

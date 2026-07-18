@@ -68,24 +68,39 @@ Useful database commands:
 ```bash
 npm run db:start   # start local Supabase
 npm run db:reset   # destructively rebuild only the local database
-npm run db:verify  # clean reset, DB lint, migration list, pgvector check
+npm run db:verify  # non-destructive DB lint, exact migration parity, pgvector check
 npm run db:types   # regenerate the checked-in public database contract
 npm run db:stop
 ```
+
+Clean migration verification runs only in an isolated CI job through `npm run db:verify:clean`.
+That command fails closed outside CI so a routine verification cannot reset a developer's data.
 
 Schema and policy changes are committed as immutable SQL migrations. Phase 2 migrations add identity profiles, tenants, memberships, customer accounts, cases, messages, information requests, audit events, idempotency keys, rate-limit records, RLS policies, grants, and atomic command RPCs. Composite tenant foreign keys, forced RLS, role checks, AAL2 checks, optimistic state versions, append-only audit triggers, and transaction-scoped audit writes protect the trust boundaries.
 
 ## Fictional local fixtures
 
-Fixtures create disposable `@fixtures.example.test` users only. Configure one private local password interactively; the command stores it with owner-only permissions in ignored `.env.local` and immediately reseeds the local identities with that same value:
+Fixtures create fictional local identities only. Stable demo accounts use `@fixtures.example.test`; repeated fixture and browser-test setup preserves those Auth identities, sessions, memberships, and passwords. Disposable browser and security automation identities use the isolated `@browser.fixtures.example.test` and `@security.fixtures.example.test` domains and are recreated to keep password, MFA, revocation, and invitation tests deterministic.
+
+Configure one private local password interactively; the command stores it with owner-only permissions in ignored `.env.local` and immediately seeds all local identities with that same value:
 
 ```bash
 npm run fixtures:configure
 ```
 
-Subsequent local fixture, security, and browser commands reuse `.env.local`. They fail closed if the file is missing or a shell value attempts to rotate the password. CI remains able to inject a disposable runtime-only password when `CI=true`.
+Subsequent local fixture, security, and browser commands reuse `.env.local`. They fail closed if the file is missing or a shell value attempts to rotate the password. Stable fixture users are checked against the stored password with a parameterized local PostgreSQL comparison; only mismatched hashes are reconciled through the server-only Supabase Admin API. User IDs, memberships, cases, conversations, and already-valid sessions remain unchanged. Both reconciliation entry points reject non-loopback Supabase and PostgreSQL URLs, so this local fixture mechanism cannot target staging or production. CI remains able to inject a disposable runtime-only password when `CI=true`.
 
-The deterministic identities cover two tenants, two Northstar workflow customers, a dedicated Northstar recovery customer, a Harbor customer, two Northstar agents, an approver, an administrator, and an inactive agent. They are local/CI evidence—not production users or external integrations. Rerunning `fixtures:phase2` deletes and recreates only fixture-domain Auth users and Phase 2 fixture rows.
+Normal `npm run dev` performs the same non-destructive authentication preflight before starting the web and worker processes. It repairs password drift automatically and fails with an actionable message if stable fixtures are missing or local Supabase is unavailable. The preflight never prints passwords, hashes, API keys, database URLs, sessions, or tokens.
+
+Automated browser and security checks must enroll MFA only on their disposable `@browser.fixtures.example.test` and `@security.fixtures.example.test` users. If a stable local demo user was enrolled by a test or its authenticator is no longer available, reset only that fixture's factors and sign in again to scan the new QR code:
+
+```bash
+npm run fixtures:mfa:reset -- northstar.agent@fixtures.example.test
+```
+
+The reset command accepts only an identity from the stable fixture catalog and only the loopback Supabase stack. It logs out that local identity, does not change its password, membership, cases, or conversations, and cannot target a hosted environment. Production MFA recovery is administrator-controlled; it must never expose a self-service factor bypass to an AAL1 session.
+
+The deterministic identities cover two tenants, two Northstar workflow customers, a dedicated Northstar recovery customer, a Harbor customer, two Northstar agents, an approver, an administrator, and an inactive agent. They are local/CI evidence—not production users or external integrations. Rerunning `fixtures:phase2` resets only browser/security automation workflow data and disposable automation identities; stable demo sessions, cases, conversations, and audit history are preserved.
 
 ## Roles and permissions
 
@@ -106,6 +121,11 @@ Run web and worker together:
 ```bash
 npm run dev
 ```
+
+Local startup enables the durable pg-boss consumer with the visibly labelled fixture support-agent
+and commerce providers. Explicit values in `.env.local` still override these local defaults. A
+worker started with job processing disabled remains live for diagnostics but reports unavailable on
+its readiness endpoint so queued conversations cannot be mistaken for a healthy agent path.
 
 Or independently:
 
@@ -147,6 +167,9 @@ git diff --exit-code -- apps/web/src/types/database.generated.ts
 # Configure once locally, then all commands reuse the ignored password.
 npm run fixtures:configure
 npm run fixtures:phase2
+npm run test:fixture-auth
+npm run test:fixture-mfa-reset
+npm run test:fixture-sessions
 npm run test:security
 npm run test:e2e
 
