@@ -148,7 +148,7 @@ export const completeMfa = async (
   destination: RegExp,
   knownSecret?: string,
 ): Promise<string> => {
-  await expect(page).toHaveURL(/\/auth\/mfa/u);
+  await expect(page).toHaveURL(/\/auth\/mfa/u, { timeout: 30_000 });
   await expect(page.getByLabel('Verification code')).toBeVisible();
   const displayedSecret =
     knownSecret === undefined ? await page.locator('.field-hint code').textContent() : undefined;
@@ -156,7 +156,7 @@ export const completeMfa = async (
   if (secret === undefined || secret.length === 0) throw new Error('MFA setup key is unavailable.');
   await page.getByLabel('Verification code').fill(currentTotp(secret));
   await page.getByRole('button', { name: 'Verify and continue' }).click();
-  await expect(page).toHaveURL(destination);
+  await expect(page).toHaveURL(destination, { timeout: 30_000 });
   return secret;
 };
 

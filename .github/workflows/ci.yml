@@ -78,7 +78,7 @@ jobs:
         run: npm run db:start
 
       - name: Verify clean database migrations
-        run: npm run db:verify
+        run: npm run db:verify:clean
 
       - name: Export local Supabase runtime configuration
         run: |
@@ -109,6 +109,15 @@ jobs:
 
       - name: Seed fictional Phase 2 fixtures
         run: npm run fixtures:phase2
+
+      - name: Verify fixture password reconciliation
+        run: npm run test:fixture-auth
+
+      - name: Verify local fixture MFA reset safety
+        run: npm run test:fixture-mfa-reset
+
+      - name: Verify fixture reseeding preserves demo sessions
+        run: npm run test:fixture-sessions
 
       - name: Run Phase 2 security checks
         run: npm run test:security

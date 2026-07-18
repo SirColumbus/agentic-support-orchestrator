@@ -10,6 +10,13 @@ export const supportTopics = [
   { label: 'Authentication', value: 'ACCOUNT_ACCESS_OR_SECURITY' },
 ] as const;
 
+export const supportTopicSchema = z.enum([
+  'DELIVERY_OR_ORDER_ISSUE',
+  'BILLING_CLARIFICATION',
+  'REFUND_REQUEST',
+  'ACCOUNT_ACCESS_OR_SECURITY',
+]);
+
 export const sendSupportMessageSchema = z
   .object({
     body: z.string().trim().min(1).max(4000),
@@ -30,8 +37,23 @@ export const supportMessageResultSchema = z
   })
   .strict();
 
-export type SupportTopic = (typeof supportTopics)[number]['value'];
+export type SupportTopic = z.infer<typeof supportTopicSchema>;
 export type SupportMessageResult = z.infer<typeof supportMessageResultSchema>;
+
+export const customerCaseHistoryQuerySchema = z
+  .object({
+    tenantSlug: z.string().trim().min(2).max(63),
+  })
+  .strict();
+
+export interface CustomerCaseHistoryItem {
+  readonly caseId: string;
+  readonly caseNumber: string;
+  readonly conversationId: string;
+  readonly status: string;
+  readonly subject: string;
+  readonly updatedAt: string;
+}
 
 export const prepareRefundProposalSchema = z
   .object({

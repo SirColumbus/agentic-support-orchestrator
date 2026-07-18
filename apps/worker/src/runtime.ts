@@ -56,8 +56,15 @@ export const startWorker = async (options: StartWorkerOptions): Promise<WorkerRu
     await healthServer.close();
     throw error;
   }
-  healthState.ready = true;
-  logger.info({ event: 'worker.ready' }, 'worker service ready');
+  if (jobRuntime === undefined) {
+    logger.warn(
+      { event: 'worker.jobs_disabled' },
+      'background job processing is disabled; worker readiness remains unavailable',
+    );
+  } else {
+    healthState.ready = true;
+    logger.info({ event: 'worker.ready' }, 'worker service ready');
+  }
 
   let shutdownPromise: Promise<void> | undefined;
   const shutdown = (reason: ShutdownReason): Promise<void> => {

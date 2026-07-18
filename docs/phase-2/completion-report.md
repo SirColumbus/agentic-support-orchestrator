@@ -98,16 +98,16 @@ Desktop evidence:
 
 - [Help Center](evidence/desktop-help-center.png)
 - [Conversational support drawer](evidence/desktop-help-drawer.png)
-- [Customer case](evidence/desktop-customer-case.png)
+- [Customer conversation](evidence/desktop-customer-case.png)
 - [Operations inbox](evidence/desktop-operations-inbox.png)
 - [Staff case](evidence/desktop-operations-case.png)
-- [Resolved customer case](evidence/desktop-resolved-customer-case.png)
+- [Resolved customer conversation](evidence/desktop-resolved-customer-case.png)
 
 Mobile evidence:
 
 - [Help Center](evidence/mobile-help-center.png)
 - [Conversational support drawer](evidence/mobile-help-drawer.png)
-- [Empty customer cases](evidence/mobile-empty-cases.png)
+- [Empty chat history](evidence/mobile-empty-cases.png)
 - [Controlled error](evidence/mobile-controlled-error.png)
 
 ## Known limits and disposition

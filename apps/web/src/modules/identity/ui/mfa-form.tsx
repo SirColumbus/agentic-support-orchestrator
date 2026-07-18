@@ -8,6 +8,7 @@ import { safeRelativePath } from '../../shared/safe-relative-path';
 
 interface EnrollmentState {
   readonly factorId: string;
+  readonly isExisting: boolean;
   readonly qrCode: string;
   readonly secret?: string;
 }
@@ -43,7 +44,7 @@ export const MfaForm = () => {
       }
       const verified = factors.totp[0];
       if (verified !== undefined) {
-        setEnrollment({ factorId: verified.id, qrCode: '' });
+        setEnrollment({ factorId: verified.id, isExisting: true, qrCode: '' });
         setIsLoading(false);
         return;
       }
@@ -51,7 +52,12 @@ export const MfaForm = () => {
       if (error !== null) {
         setErrorMessage('Multi-factor setup is unavailable. Sign in again and retry.');
       } else {
-        setEnrollment({ factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret });
+        setEnrollment({
+          factorId: data.id,
+          isExisting: false,
+          qrCode: data.totp.qr_code,
+          secret: data.totp.secret,
+        });
       }
       setIsLoading(false);
     };
@@ -107,7 +113,9 @@ export const MfaForm = () => {
         </>
       )}
       <p className="field-hint">
-        Scan the code with your authenticator app, then enter the current six-digit code.
+        {enrollment?.isExisting === true
+          ? 'Enter the current six-digit code from your enrolled authenticator. If you no longer have access, ask a tenant administrator to reset your MFA enrollment.'
+          : 'Scan the code with your authenticator app, then enter the current six-digit code.'}
       </p>
       <label>
         Verification code

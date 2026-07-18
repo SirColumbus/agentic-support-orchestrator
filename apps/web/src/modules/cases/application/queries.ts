@@ -3,6 +3,7 @@ import 'server-only';
 import { createServerSupabaseClient } from '../../../lib/supabase/server';
 import type { Tables } from '../../../types/database.generated';
 import { ApplicationError } from '../../shared/application-error';
+import { caseIdSchema } from '../domain/contracts';
 
 export type SupportCase = Tables<'support_cases'>;
 export type CaseMessage = Tables<'case_messages'>;
@@ -50,11 +51,16 @@ export const listCases = async (filters?: {
 };
 
 export const getCaseDetail = async (caseId: string): Promise<CaseDetail> => {
+  const parsedCaseId = caseIdSchema.safeParse(caseId);
+  if (!parsedCaseId.success) {
+    throw new ApplicationError('RESOURCE_NOT_FOUND', 'The requested resource was not found.', 404);
+  }
+
   const supabase = await createServerSupabaseClient();
   const { data: supportCase, error: caseError } = await supabase
     .from('support_cases')
     .select('*')
-    .eq('id', caseId)
+    .eq('id', parsedCaseId.data)
     .maybeSingle();
 
   if (caseError !== null) throw caseError;

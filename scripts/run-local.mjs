@@ -2,6 +2,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { applyLocalRuntimeDefaults } from './local-runtime-environment.mjs';
+
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const environmentFile = path.join(repositoryRoot, '.env.local');
 
@@ -33,19 +35,7 @@ if (target === undefined) {
   process.exit(2);
 }
 
-const localDefaults = {
-  APP_ENV: 'local',
-  APP_ORIGIN: 'http://127.0.0.1:3000',
-  APP_REVISION: 'local',
-  APP_VERSION: '0.1.0',
-  LOG_LEVEL: 'info',
-  NEXT_PUBLIC_APP_ENV: 'local',
-  PORT: '3000',
-};
-
-for (const [name, value] of Object.entries(localDefaults)) {
-  process.env[name] ??= value;
-}
+applyLocalRuntimeDefaults(process.env, requestedTarget);
 
 const needsWebSupabase =
   requestedTarget === 'web' &&

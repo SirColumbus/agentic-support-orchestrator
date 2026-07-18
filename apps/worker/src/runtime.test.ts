@@ -25,7 +25,7 @@ describe('worker runtime', () => {
     runtime = undefined;
   });
 
-  it('serves liveness and readiness on its configurable health port', async () => {
+  it('stays live but reports unavailable when background jobs are disabled', async () => {
     runtime = await startWorker({
       environment: testEnvironment,
       logger: createLogger(
@@ -49,7 +49,7 @@ describe('worker runtime', () => {
     ]);
 
     expect(liveness.status).toBe(200);
-    expect(readiness.status).toBe(200);
+    expect(readiness.status).toBe(503);
     await expect(liveness.json()).resolves.toEqual({
       revision: 'worker-test',
       service: 'worker',
@@ -59,7 +59,7 @@ describe('worker runtime', () => {
     await expect(readiness.json()).resolves.toEqual({
       revision: 'worker-test',
       service: 'worker',
-      status: 'ok',
+      status: 'unavailable',
       version: '0.1.0',
     });
   });

@@ -23,10 +23,14 @@ test('public help and client validation work across desktop browsers', async ({
   await page.getByRole('button', { name: 'Open support panel' }).click();
   const dialog = page.getByRole('dialog', { name: 'Northstar Support' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.support-agent-mark')).toHaveCount(0);
   const composer = page.getByLabel('Message Northstar Support');
   await expect(composer).toBeFocused();
+  await expect(page.locator('.support-composer')).toHaveCSS('border-color', 'rgb(222, 222, 222)');
+  await expect(page.locator('.support-composer-region')).toHaveCSS('border-top-width', '0px');
+  await expect(page.locator('.support-composer-add')).toHaveText('+');
   await attachScreenshot(page, testInfo, 'desktop-help-drawer');
-  await page.getByRole('button', { name: 'Start over' }).focus();
+  await page.getByRole('button', { name: 'View chat history' }).focus();
   await page.keyboard.press('Shift+Tab');
   await expect(composer).toBeFocused();
   const signedOutQuestion = 'Please help me understand a fictional billing charge.';
