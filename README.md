@@ -1,225 +1,101 @@
 # Agentic Support Orchestrator
 
-Agentic Support Orchestrator is a multi-tenant customer-support operations platform. Its primary customer experience is a governed conversational support agent: customers ask naturally, the agent gathers only relevant context, and the platform creates or updates a durable case behind the conversation when tracking or human work is needed. `My cases` remains the persistent history and follow-up surface.
+**Experimental AI engineering project · In development**
 
-Refund handling is the first complete controlled workflow, not the entire product. The agent may classify intent, retrieve allowlisted evidence, explain next steps, and recommend a refund, but it cannot authorize or execute one. Consequential actions require deterministic policy, independent human approval, exact non-model execution, and an audit trail. Other topics remain guidance, intake, or human routing until their workflow contracts are approved.
+This multi-tenant support platform explores how a conversational agent can help resolve customer issues while people retain authority over consequential actions. Refunds are the first workflow to require independent approval.
 
-The active customer-experience contract is [docs/phase-2/product-direction.md](docs/phase-2/product-direction.md). The locked product and architecture contract remains indexed at [docs/phase-0/README.md](docs/phase-0/README.md).
+The local demo uses synthetic data, rule-based responses, and simulated refunds. It calls no live language model and moves no money.
 
-## Prerequisites
+## Implementation status
 
-- Node.js 24.18.0 and npm 11.8.0 (`.nvmrc` and `.node-version` are committed)
-- Docker Desktop or another Docker-compatible runtime
-- At least 7 GB of memory available to the local Supabase stack
-- Playwright's pinned browsers for cross-browser verification
+| Area             | Status      | Current scope                                                                                     |
+| ---------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| Customer support | Implemented | Conversational intake, clarification, human handoff, and follow-up in **My cases**                |
+| Staff operations | Implemented | Case assignment, internal notes, information requests, and manual resolution                      |
+| Access control   | Implemented | Supabase Auth, staff MFA, tenant-scoped roles, and PostgreSQL row-level security                  |
+| Refund review    | Implemented | Staff proposals, independent approval or rejection, and audit records                             |
+| Agent analysis   | Simulated   | A single LangGraph node uses rules to classify intent, extract references, and suggest next steps |
+| Refund execution | Simulated   | A background worker updates a synthetic transaction balance and records the outcome               |
 
-The Supabase CLI, TypeScript, Vitest, Playwright, and axe are exact development dependencies. No global Supabase installation is required.
+Other topics are limited to guidance, intake, and human routing.
 
-## Installation
+## Architecture
+
+A TypeScript modular monolith runs as a Next.js web application and a separate Node.js worker. PostgreSQL stores conversations, cases, audit events, and pg-boss jobs.
+
+```mermaid
+flowchart TD
+    Users[Customers and staff] --> Web[Next.js web app]
+    Web --> Auth[Supabase Auth]
+    Web <--> DB[(PostgreSQL)]
+    DB --> Jobs[pg-boss queues]
+    Jobs --> Worker[Node.js worker]
+    Worker --> Graph[LangGraph analysis]
+    Graph --> Model[Rule-based fixture]
+    Worker --> Executor[Simulated refund executor]
+    Worker -->|Results| DB
+```
+
+### Refund workflow
+
+The agent can recommend review. Only the assigned staff member can propose a refund. A different user with the approver role and MFA must decide.
+
+```mermaid
+flowchart TD
+    Request[Refund request] --> Ref{Reference available?}
+    Ref -->|No| Ask[Ask for a reference]
+    Ask --> Ref
+    Ref -->|Yes| Case[Create a case for staff review]
+    Case --> Proposal[Assigned staff member proposes a refund]
+    Proposal --> Check{Database checks pass?}
+    Check -->|No| Stop[Block proposal]
+    Check -->|Yes| Decision{Independent human review}
+    Decision -->|Reject| Reject[Record rejection and resolve case]
+    Decision -->|Approve| Queue[Queue approved action]
+    Queue --> Worker[Worker simulates refund]
+    Worker --> Result[Record outcome and update case]
+```
+
+### Engineering decisions
+
+- **Separate advice from authority.** Zod validates agent output. Database commands enforce permissions, transaction ownership, currency, the 30-day capture window, and refundable balance.
+- **Keep work durable.** PostgreSQL-backed queues let processing continue beyond the web request. Idempotency keys and case versions guard against duplicate and stale commands.
+- **Make tests repeatable.** Synthetic tenants and deterministic providers let tests exercise isolation, retries, and approval decisions without external services.
+
+## Run locally
+
+Use Node.js 24.18.0, npm 11.8.0, and Docker with at least 7 GB available for local Supabase.
 
 ```bash
 nvm use
 npm ci
-cp .env.example .env.local
-npx playwright install chromium firefox webkit
-```
-
-`.env.local` is ignored. Never commit local Supabase credentials, fixture passwords, access tokens, cookies, or production secrets.
-
-## Environment variables
-
-| Variable                                   | Exposure            | Purpose                                                                                                                                              |
-| ------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`, `NEXT_PUBLIC_APP_ENV`           | Server/public label | Must describe the same environment.                                                                                                                  |
-| `APP_ORIGIN`                               | Server              | Canonical origin used by redirects and write-origin enforcement.                                                                                     |
-| `APP_VERSION`, `APP_REVISION`              | Server              | Safe build metadata returned by health routes.                                                                                                       |
-| `LOG_LEVEL`                                | Server              | Structured-log level; sensitive values remain redacted.                                                                                              |
-| `NEXT_PUBLIC_SUPABASE_URL`                 | Browser-safe        | Supabase project/API URL.                                                                                                                            |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`            | Browser-safe        | Publishable/anon key; authorization still depends on RLS.                                                                                            |
-| `SUPABASE_SERVICE_ROLE_KEY`                | Server secret       | Narrowly used by membership invitation administration. Never expose it to browser modules or ordinary case paths.                                    |
-| `HOSTNAME`, `PORT`                         | Web server          | Web bind address and port.                                                                                                                           |
-| `WORKER_HEALTH_HOST`, `WORKER_HEALTH_PORT` | Worker              | Internal health-server bind address and port.                                                                                                        |
-| `WORKER_SHUTDOWN_TIMEOUT_MS`               | Worker              | Graceful shutdown deadline.                                                                                                                          |
-| `PHASE2_FIXTURE_PASSWORD`                  | Local/CI secret     | Persistent ignored local fixture password, or disposable CI password. Configure locally with `npm run fixtures:configure`; never commit or print it. |
-
-For local development, `npm run dev:web` reads `.env.local`. If the three Supabase values are absent, it obtains the local URL and keys from the running CLI without printing them.
-
-## Local Supabase and authentication
-
-Start the stack before the web app:
-
-```bash
 npm run db:start
 npm run db:verify
-npm run dev:web
-```
-
-The local configuration enables email/password sign-in, recovery and invitation emails, and TOTP enrollment/challenge. Production Supabase configuration must use the deployed application origin and allow these application redirects:
-
-- `/auth/callback`
-- `/auth/accept-invite`
-- `/auth/reset-password`
-- tenant staff destinations supplied through the internal `next` parameter
-
-Passwords must contain at least 8 characters, including an uppercase letter, a number, and a special character. They go directly from the browser to Supabase. Ordinary application requests use the server session client and RLS. The service-role client is isolated to the administrator invitation module.
-
-Useful database commands:
-
-```bash
-npm run db:start   # start local Supabase
-npm run db:reset   # destructively rebuild only the local database
-npm run db:verify  # non-destructive DB lint, exact migration parity, pgvector check
-npm run db:types   # regenerate the checked-in public database contract
-npm run db:stop
-```
-
-Clean migration verification runs only in an isolated CI job through `npm run db:verify:clean`.
-That command fails closed outside CI so a routine verification cannot reset a developer's data.
-
-Schema and policy changes are committed as immutable SQL migrations. Phase 2 migrations add identity profiles, tenants, memberships, customer accounts, cases, messages, information requests, audit events, idempotency keys, rate-limit records, RLS policies, grants, and atomic command RPCs. Composite tenant foreign keys, forced RLS, role checks, AAL2 checks, optimistic state versions, append-only audit triggers, and transaction-scoped audit writes protect the trust boundaries.
-
-## Fictional local fixtures
-
-Fixtures create fictional local identities only. Stable demo accounts use `@fixtures.example.test`; repeated fixture and browser-test setup preserves those Auth identities, sessions, memberships, and passwords. Disposable browser and security automation identities use the isolated `@browser.fixtures.example.test` and `@security.fixtures.example.test` domains and are recreated to keep password, MFA, revocation, and invitation tests deterministic.
-
-Configure one private local password interactively; the command stores it with owner-only permissions in ignored `.env.local` and immediately seeds all local identities with that same value:
-
-```bash
 npm run fixtures:configure
-```
-
-Subsequent local fixture, security, and browser commands reuse `.env.local`. They fail closed if the file is missing or a shell value attempts to rotate the password. Stable fixture users are checked against the stored password with a parameterized local PostgreSQL comparison; only mismatched hashes are reconciled through the server-only Supabase Admin API. User IDs, memberships, cases, conversations, and already-valid sessions remain unchanged. Both reconciliation entry points reject non-loopback Supabase and PostgreSQL URLs, so this local fixture mechanism cannot target staging or production. CI remains able to inject a disposable runtime-only password when `CI=true`.
-
-Normal `npm run dev` performs the same non-destructive authentication preflight before starting the web and worker processes. It repairs password drift automatically and fails with an actionable message if stable fixtures are missing or local Supabase is unavailable. The preflight never prints passwords, hashes, API keys, database URLs, sessions, or tokens.
-
-Automated browser and security checks must enroll MFA only on their disposable `@browser.fixtures.example.test` and `@security.fixtures.example.test` users. If a stable local demo user was enrolled by a test or its authenticator is no longer available, reset only that fixture's factors and sign in again to scan the new QR code:
-
-```bash
-npm run fixtures:mfa:reset -- northstar.agent@fixtures.example.test
-```
-
-The reset command accepts only an identity from the stable fixture catalog and only the loopback Supabase stack. It logs out that local identity, does not change its password, membership, cases, or conversations, and cannot target a hosted environment. Production MFA recovery is administrator-controlled; it must never expose a self-service factor bypass to an AAL1 session.
-
-The deterministic identities cover two tenants, two Northstar workflow customers, a dedicated Northstar recovery customer, a Harbor customer, two Northstar agents, an approver, an administrator, and an inactive agent. They are local/CI evidence—not production users or external integrations. Rerunning `fixtures:phase2` resets only browser/security automation workflow data and disposable automation identities; stable demo sessions, cases, conversations, and audit history are preserved.
-
-## Roles and permissions
-
-| Role          | Phase 2 capability                                                                                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Customer      | Read only their tenant/customer case data; create drafts or submitted cases; edit/cancel eligible cases; send customer-visible messages; answer information requests.                                  |
-| Agent         | With active membership and AAL2, read the tenant queue, claim unassigned submitted cases, add customer messages/internal notes, request information, and close a case with a manual no-action outcome. |
-| Approver      | No inherited agent or case access in Phase 2. Reserved for later controlled workflows.                                                                                                                 |
-| Administrator | With AAL2, list tenant memberships, invite customer/agent memberships, and disable eligible memberships. Does not inherit customer case or case-audit access.                                          |
-| Service role  | Auth invitation administration only. Ordinary case-table grants remain revoked.                                                                                                                        |
-
-Disabled membership revokes current Auth sessions in the same transaction. Staff case access requires both a live session and AAL2. User-editable metadata never grants roles or tenant access.
-
-## Local development
-
-Run web and worker together:
-
-```bash
 npm run dev
 ```
 
-Local startup enables the durable pg-boss consumer with the visibly labelled fixture support-agent
-and commerce providers. Explicit values in `.env.local` still override these local defaults. A
-worker started with job processing disabled remains live for diagnostics but reports unavailable on
-its readiness endpoint so queued conversations cannot be mistaken for a healthy agent path.
+Fixture setup prompts for a local password, saves it in the ignored `.env.local`, and seeds fictional accounts. The development scripts discover missing connection settings from local Supabase.
 
-Or independently:
+Open [the help center](http://127.0.0.1:3000) and sign in as `northstar.customer.a@fixtures.example.test`. Try “I’d like a refund for transaction TXN-NS-1001.”
 
-```bash
-npm run dev:web
-npm run dev:worker
-```
-
-The web app is at `http://127.0.0.1:3000`. The worker exposes only its internal health server at `http://127.0.0.1:8081`.
-
-| Service | Liveness               | Readiness               |
-| ------- | ---------------------- | ----------------------- |
-| Web     | `GET /api/health/live` | `GET /api/health/ready` |
-| Worker  | `GET /health/live`     | `GET /health/ready`     |
-
-## Verification
-
-Run the deterministic source gates:
+## Testing
 
 ```bash
-npm ci
-npm audit --audit-level=moderate
-npm run format:check
-npm run lint
-npm run typecheck
-npm run test
-npm run build
-npm run verify
+npm run verify                  # Formatting, lint, types, tests, database safety, build
+npm run test:security           # Local Supabase authorization and refund workflow checks
+npx playwright install chromium firefox webkit
+npm run test:e2e                # Browser workflows and accessibility checks
 ```
 
-With Docker and local Supabase running, execute the Phase 2 gates:
+Fixture tests verify workflow behavior. They cannot establish live-model accuracy or production reliability.
 
-```bash
-npm run db:verify
-npm run db:types
-# Confirm regeneration made no diff:
-git diff --exit-code -- apps/web/src/types/database.generated.ts
+## Roadmap
 
-# Configure once locally, then all commands reuse the ignored password.
-npm run fixtures:configure
-npm run fixtures:phase2
-npm run test:fixture-auth
-npm run test:fixture-mfa-reset
-npm run test:fixture-sessions
-npm run test:security
-npm run test:e2e
+- Integrate a live model and tenant-scoped retrieval with citations. Evaluate accuracy, latency, and cost against [synthetic scenarios](docs/phase-0/07-ai-evaluation.md).
+- Validate external commerce integrations and failure recovery before processing real transactions.
+- Extend [support workflows](docs/phase-0/10-future-workflow-roadmap.md) to billing, delivery, and account security as their policies and permissions are approved.
 
-npm run docker:build
-npm run db:stop
-```
+---
 
-`test:security` covers authentication, TOTP/AAL2, revoked sessions, role and tenant isolation, ownership, idempotency, stale versions, concurrent claims, rate limits, internal-message separation, audit immutability, audit rollback, composite tenant constraints, and forbidden future workflow states. Playwright runs the complete Chromium customer/staff workflow plus Chromium mobile, Firefox, WebKit, axe, keyboard, overflow, controlled-error, and API-boundary checks with zero retries.
-
-## Docker
-
-Build the pinned, multi-stage, non-root images:
-
-```bash
-npm run docker:build
-```
-
-`NEXT_PUBLIC_*` values are embedded into the browser bundle, so a deployable web image must receive the production public URL/key as build arguments. The same values, plus the server-only service key, must be supplied to the runtime:
-
-```bash
-docker build --file apps/web/Dockerfile --tag aso-web:phase-2 \
-  --build-arg NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co \
-  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=your-publishable-key .
-
-docker run --rm -p 3000:3000 \
-  -e NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co \
-  -e NEXT_PUBLIC_SUPABASE_ANON_KEY=your-publishable-key \
-  -e SUPABASE_SERVICE_ROLE_KEY=your-server-secret \
-  aso-web:phase-2
-
-docker run --rm -p 8081:8081 aso-worker:phase-2
-```
-
-The web health check uses `/api/health/ready`; the worker uses `/health/ready`. Both images use `SIGTERM`; the worker stops readiness before closing its server.
-
-## Repository structure
-
-```text
-apps/
-  web/                  Next.js help center, auth, customer, staff and admin UI/API
-  worker/               Independent Node.js worker and health server
-packages/
-  config/               Shared strict environment contracts
-  logging/              Shared structured logging and redaction
-supabase/
-  migrations/           Immutable schema, RLS and command migrations
-docs/
-  phase-0/              Locked product and architecture contract
-  phase-1/              Reviewed foundation evidence
-  phase-2/              Local Phase 2 completion and browser evidence
-scripts/                Local runtime, fixture, type and database verification helpers
-tests/e2e/              Chromium, Firefox and WebKit behavior/security coverage
-```
+**Columbus Tabuo** · [Portfolio](https://columbus-tabuo.vercel.app/) · [LinkedIn](https://www.linkedin.com/in/columbus-tabuo/)
