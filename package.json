@@ -16,7 +16,7 @@
     "apps/web"
   ],
   "overrides": {
-    "postcss": "8.5.19"
+    "postcss": "8.5.23"
   },
   "scripts": {
     "build": "npm run build --workspaces --if-present",
@@ -66,15 +66,15 @@
     "@types/node": "24.13.3",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
-    "@vitest/coverage-v8": "4.1.10",
+    "@vitest/coverage-v8": "4.1.12",
     "eslint": "9.39.5",
     "eslint-plugin-jsx-a11y": "6.10.2",
-    "next": "16.2.10",
+    "next": "16.5.3",
     "prettier": "3.9.5",
     "supabase": "2.109.1",
     "tsx": "4.23.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.64.0",
-    "vitest": "4.1.10"
+    "typescript-eslint": "8.76.0",
+    "vitest": "4.1.12"
   }
 }

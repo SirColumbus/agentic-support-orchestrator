@@ -19,7 +19,7 @@
     "@langchain/langgraph": "1.4.8",
     "pg": "8.22.0",
     "pg-boss": "12.26.0",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.13.3",
